@@ -1,0 +1,172 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { App } from "../../src/app/App";
+
+const advertiser = {
+  id: "3d64eb5b-547b-4b34-93ed-af4399061e48",
+  email: "anunciante@example.com",
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function unauthenticatedFetch() {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/auth/me")) {
+      return jsonResponse(
+        { error: { code: "http_error", message: "Autenticación requerida." } },
+        401,
+      );
+    }
+    if (url.endsWith("/auth/register") && init?.method === "POST") {
+      return jsonResponse(advertiser, 201);
+    }
+    if (url.endsWith("/auth/login") && init?.method === "POST") {
+      return jsonResponse(advertiser);
+    }
+    throw new Error(`Solicitud no simulada: ${url}`);
+  });
+}
+
+describe("experiencias de autenticación", () => {
+  beforeEach(() => {
+    window.history.replaceState({}, "", "/anuncios");
+  });
+
+  it("permite explorar públicamente sin registro", async () => {
+    vi.stubGlobal("fetch", unauthenticatedFetch());
+
+    const { container } = render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Explorar anuncios" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Acceso público y gratuito")).toBeInTheDocument();
+    expect(container.querySelector(".min-w-0")).toBeInTheDocument();
+  });
+
+  it("redirige una ruta privada al inicio de sesión", async () => {
+    vi.stubGlobal("fetch", unauthenticatedFetch());
+    window.history.replaceState({}, "", "/anunciante/panel");
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Iniciar sesión" }),
+    ).toBeInTheDocument();
+  });
+
+  it("ofrece un registro etiquetado y navegable por teclado", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", unauthenticatedFetch());
+    window.history.replaceState({}, "", "/registro");
+
+    render(<App />);
+
+    const email = await screen.findByLabelText("Correo electrónico");
+    const password = screen.getByLabelText("Contraseña");
+    const submit = screen.getByRole("button", { name: "Crear cuenta" });
+
+    await user.click(email);
+    await user.tab();
+    expect(password).toHaveFocus();
+    await user.tab();
+    expect(submit).toHaveFocus();
+  });
+
+  it("registra sin iniciar sesión automáticamente", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", unauthenticatedFetch());
+    window.history.replaceState({}, "", "/registro");
+
+    render(<App />);
+
+    await user.type(
+      await screen.findByLabelText("Correo electrónico"),
+      advertiser.email,
+    );
+    await user.type(screen.getByLabelText("Contraseña"), "ClaveSegura123");
+    await user.click(screen.getByRole("button", { name: "Crear cuenta" }));
+
+    expect(
+      await screen.findByText("Tu cuenta fue creada. Ahora puedes iniciar sesión."),
+    ).toBeInTheDocument();
+    expect(window.localStorage?.length ?? 0).toBe(0);
+  });
+
+  it("inicia sesión y entra al panel sin guardar tokens en storage", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", unauthenticatedFetch());
+    window.history.replaceState({}, "", "/iniciar-sesion");
+
+    render(<App />);
+
+    await user.type(
+      await screen.findByLabelText("Correo electrónico"),
+      advertiser.email,
+    );
+    await user.type(screen.getByLabelText("Contraseña"), "ClaveSegura123");
+    await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Panel del anunciante" }),
+    ).toBeInTheDocument();
+    expect(window.localStorage?.length ?? 0).toBe(0);
+    expect(window.sessionStorage?.length ?? 0).toBe(0);
+  });
+
+  it("evita mostrar registro o login a una sesión activa", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/auth/me")) {
+          return jsonResponse(advertiser);
+        }
+        throw new Error(`Solicitud no simulada: ${String(input)}`);
+      }),
+    );
+    window.history.replaceState({}, "", "/registro");
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Panel del anunciante" }),
+    ).toBeInTheDocument();
+  });
+
+  it("cierra la sesión y vuelve a la experiencia pública", async () => {
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/auth/me")) {
+          return jsonResponse(advertiser);
+        }
+        if (url.endsWith("/auth/logout") && init?.method === "POST") {
+          return new Response(null, { status: 204 });
+        }
+        throw new Error(`Solicitud no simulada: ${url}`);
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    document.cookie = "anunciosya_csrf=csrf-prueba; path=/";
+    window.history.replaceState({}, "", "/cerrar-sesion");
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Explorar anuncios" }),
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input).endsWith("/auth/logout"),
+      ),
+    ).toBe(true);
+  });
+});

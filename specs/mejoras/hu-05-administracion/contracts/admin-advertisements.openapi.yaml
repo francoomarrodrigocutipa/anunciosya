@@ -1,0 +1,304 @@
+openapi: 3.1.0
+info:
+  title: AnunciosYa - Administración de anuncios
+  version: 1.0.0
+  description: >
+    Contrato de HU-05. Todas las rutas admin requieren sesión autenticada con rol ADMIN.
+    Las operaciones de escritura requieren además X-CSRF-Token. El rol no se acepta del cliente.
+servers:
+  - url: /api/v1
+tags:
+  - name: admin-ads
+    description: Consulta, búsqueda, filtrado y retiro administrativo
+paths:
+  /admin/ads:
+    get:
+      tags: [admin-ads]
+      operationId: listAdminAds
+      summary: Buscar y filtrar anuncios
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: q
+          in: query
+          description: Texto buscado en título y descripción.
+          schema:
+            type: string
+            maxLength: 120
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/AdStatus"
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [ADVERTISER, DEMO]
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [LABORAL, COMERCIAL, SERVICIOS, INMUEBLES, VEHICULOS, NEGOCIOS, OTROS]
+        - name: department_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: province_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 20
+      responses:
+        "200":
+          description: Página de anuncios coincidentes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAdList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /admin/ads/{ad_id}:
+    parameters:
+      - $ref: "#/components/parameters/AdId"
+    get:
+      tags: [admin-ads]
+      operationId: getAdminAd
+      summary: Consultar detalle administrativo
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Anuncio y atribución mínima para moderación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAd"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotAvailable"
+  /admin/ads/{ad_id}/retire:
+    parameters:
+      - $ref: "#/components/parameters/AdId"
+    post:
+      tags: [admin-ads]
+      operationId: retireAdminAd
+      summary: Retirar un anuncio con motivo
+      description: >
+        Transición terminal. Retiene el anuncio y registra razón, instante y actor en una
+        transacción. No acepta estado, actor, fecha ni propietario desde el cliente.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetireAdRequest"
+      responses:
+        "200":
+          description: Anuncio retirado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAd"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotAvailable"
+        "409":
+          description: El anuncio ya fue retirado o no admite la transición.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          description: Error inesperado; la transacción se revierte.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: anunciosya_session
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+  parameters:
+    AdId:
+      name: ad_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    AdStatus:
+      type: string
+      enum: [DRAFT, PUBLIC, RETIRED]
+    RetireAdRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Motivo recortado por el servidor antes de validar.
+    Location:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    AdminOwner:
+      type: [object, "null"]
+      required: [id, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+    Retirement:
+      type: [object, "null"]
+      required: [reason, retired_at, administrator_id]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        retired_at:
+          type: string
+          format: date-time
+        administrator_id:
+          type: string
+          format: uuid
+    AdminAd:
+      type: object
+      required:
+        [id, source, status, title, description, category, department, province, contact_name, contact_phone, contact_email, created_at, updated_at, published_at, owner, retirement]
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [ADVERTISER, DEMO]
+        status:
+          $ref: "#/components/schemas/AdStatus"
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        department:
+          $ref: "#/components/schemas/Location"
+        province:
+          $ref: "#/components/schemas/Location"
+        contact_name:
+          type: string
+        contact_phone:
+          type: [string, "null"]
+        contact_email:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        published_at:
+          type: [string, "null"]
+          format: date-time
+        owner:
+          $ref: "#/components/schemas/AdminOwner"
+        retirement:
+          $ref: "#/components/schemas/Retirement"
+    AdminAdList:
+      type: object
+      required: [items, page, page_size, total_items, total_pages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminAd"
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total_items:
+          type: integer
+        total_pages:
+          type: integer
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    Unauthorized:
+      description: Autenticación requerida.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Rol administrativo o protección CSRF requerida.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotAvailable:
+      description: Anuncio no disponible.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ValidationError:
+      description: Filtros o motivo inválidos.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

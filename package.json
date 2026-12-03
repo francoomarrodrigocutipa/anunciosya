@@ -1,0 +1,13 @@
+{
+  "name": "anunciosya-local",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "setup": "npm install && npm --prefix frontend install",
+    "dev:prepare": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-local.ps1",
+    "dev": "npm run dev:prepare && npx --yes concurrently@9.2.1 --kill-others --names API,WEB --prefix-colors blue,green \"uv run --directory backend uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload\" \"npm --prefix frontend run dev\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

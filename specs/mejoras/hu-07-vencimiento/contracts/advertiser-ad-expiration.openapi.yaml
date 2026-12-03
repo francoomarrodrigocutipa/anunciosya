@@ -1,0 +1,139 @@
+openapi: 3.1.0
+info:
+  title: AnunciosYa - Vigencia privada de anuncios
+  version: 1.0.0
+  description: Contrato privado de HU-07 para el anunciante autenticado.
+servers:
+  - url: /api/v1
+paths:
+  /advertiser/ads:
+    get:
+      summary: Listar anuncios propios con estado de vigencia
+      description: Incluye anuncios vencidos; solo devuelve datos del anunciante autenticado.
+      security:
+        - advertiserSession: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 20
+      responses:
+        "200":
+          description: Página de anuncios propios
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivateAdList"
+        "401":
+          description: Sesión ausente, expirada o revocada
+  /advertiser/ads/expiration-summary:
+    get:
+      summary: Consultar conteos privados de vigencia
+      description: >
+        Resume anuncios propios computables. Las categorías son mutuamente excluyentes;
+        borradores, retirados y publicaciones sin expiración confiable no se cuentan.
+      security:
+        - advertiserSession: []
+      responses:
+        "200":
+          description: Conteos calculados con el reloj de PostgreSQL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpirationSummary"
+        "401":
+          description: Sesión ausente, expirada o revocada
+  /advertiser/ads/{ad_id}:
+    get:
+      summary: Consultar detalle privado propio con vigencia
+      security:
+        - advertiserSession: []
+      parameters:
+        - name: ad_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Anuncio propio, incluso si está vencido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivateAd"
+        "401":
+          description: Sesión ausente, expirada o revocada
+        "404":
+          description: Anuncio ajeno o inexistente
+components:
+  securitySchemes:
+    advertiserSession:
+      type: apiKey
+      in: cookie
+      name: anunciosya_session
+  schemas:
+    ExpirationStatus:
+      type: string
+      enum: [NOT_APPLICABLE, ACTIVE, EXPIRING_SOON, EXPIRED]
+    ExpirationSummary:
+      type: object
+      additionalProperties: false
+      required: [active, expiring_soon, expired]
+      properties:
+        active:
+          type: integer
+          minimum: 0
+          description: Publicados con más de 72 horas restantes
+        expiring_soon:
+          type: integer
+          minimum: 0
+          description: Publicados con más de 0 y hasta 72 horas restantes
+        expired:
+          type: integer
+          minimum: 0
+          description: Publicados cuyo instante de vencimiento ya llegó
+    PrivateAd:
+      type: object
+      description: Subconjunto conceptual; el resto de los campos privados existentes se conserva.
+      required: [published_at, expires_at, remaining_days, expiry_status]
+      properties:
+        published_at:
+          type: [string, "null"]
+          format: date-time
+          description: Instante ISO-8601 con zona; null cuando no hay publicación confiable.
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+          description: Instante ISO-8601 360 horas después de published_at.
+        remaining_days:
+          type: [integer, "null"]
+          minimum: 0
+          description: Redondeo hacia arriba de períodos de 24 horas; cero al vencer.
+        expiry_status:
+          $ref: "#/components/schemas/ExpirationStatus"
+    PrivateAdList:
+      type: object
+      required: [items, page, page_size, total_items, total_pages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrivateAd"
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total_items:
+          type: integer
+        total_pages:
+          type: integer

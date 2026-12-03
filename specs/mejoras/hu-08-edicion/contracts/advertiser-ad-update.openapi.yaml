@@ -1,0 +1,264 @@
+openapi: 3.1.0
+info:
+  title: AnunciosYa - HU-08 advertiser ad update
+  version: 1.0.0
+  description: Contract addition for editing an owned draft advertisement.
+servers:
+  - url: http://127.0.0.1:8000/api/v1
+paths:
+  /advertiser/ads/{ad_id}:
+    put:
+      operationId: updateAdvertiserAd
+      summary: Replace the editable data of an owned draft
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: ad_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdUpdateRequest"
+      responses:
+        "200":
+          description: Draft updated; immutable fields and DRAFT state preserved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivateAdResponse"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/CsrfRequired"
+        "404":
+          $ref: "#/components/responses/AdNotAvailable"
+        "409":
+          description: The owned ad is not a draft or its version is stale.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                notEditable:
+                  value:
+                    error:
+                      code: ad_not_editable
+                      message: El anuncio ya no está disponible para edición.
+                staleVersion:
+                  value:
+                    error:
+                      code: edit_conflict
+                      message: El anuncio cambió. Recarga la información antes de guardar.
+        "422":
+          description: Invalid fields or incompatible location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: validation_error
+                  message: El anuncio contiene datos inválidos.
+                  fields:
+                    province_id:
+                      - Selecciona una provincia que pertenezca al departamento.
+        "500":
+          description: Unexpected error; no changes are committed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: anunciosya_session
+  schemas:
+    AdUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - description
+        - category
+        - department_id
+        - province_id
+        - contact_name
+        - contact_phone
+        - contact_email
+        - expected_updated_at
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 120
+        description:
+          type: string
+          minLength: 20
+          maxLength: 5000
+        category:
+          type: string
+          enum:
+            - LABORAL
+            - COMERCIAL
+            - SERVICIOS
+            - INMUEBLES
+            - VEHICULOS
+            - NEGOCIOS
+            - OTROS
+        department_id:
+          type: string
+          format: uuid
+        province_id:
+          type: string
+          format: uuid
+        contact_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        contact_phone:
+          type:
+            - string
+            - "null"
+          description: Empty strings are normalized to null.
+        contact_email:
+          description: Empty strings are normalized to null.
+          anyOf:
+            - type: string
+              format: email
+            - const: ""
+            - type: "null"
+        expected_updated_at:
+          type: string
+          format: date-time
+          description: updated_at value returned when the edit form was loaded.
+    LocationSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    PrivateAdResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - source
+        - status
+        - title
+        - description
+        - category
+        - department
+        - province
+        - contact_name
+        - contact_phone
+        - contact_email
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          const: ADVERTISER
+        status:
+          const: DRAFT
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum:
+            - LABORAL
+            - COMERCIAL
+            - SERVICIOS
+            - INMUEBLES
+            - VEHICULOS
+            - NEGOCIOS
+            - OTROS
+        department:
+          $ref: "#/components/schemas/LocationSummary"
+        province:
+          $ref: "#/components/schemas/LocationSummary"
+        contact_name:
+          type: string
+        contact_phone:
+          type:
+            - string
+            - "null"
+        contact_email:
+          type:
+            - string
+            - "null"
+          format: email
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            fields:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+  responses:
+    AuthenticationRequired:
+      description: Valid advertiser session required.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    CsrfRequired:
+      description: Valid CSRF cookie/header pair required.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AdNotAvailable:
+      description: The ID is absent, belongs to another advertiser, or is a demo ad.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: ad_not_available
+              message: Anuncio no disponible.

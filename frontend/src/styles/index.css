@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #eef4ff;
+  --color-brand-100: #dce8ff;
+  --color-brand-200: #bfd2ff;
+  --color-brand-300: #93b3ff;
+  --color-brand-400: #6088fa;
+  --color-brand-500: #3b63ef;
+  --color-brand-600: #2947d9;
+  --color-brand-700: #2338b4;
+  --color-brand-800: #223393;
+  --color-brand-900: #202f74;
+  --color-brand-950: #141c43;
+  --color-ink-950: #111827;
+}
+
+:root {
+  font-family:
+    "Inter", "Aptos", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  color: #111827;
+  background: #f6f7fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: #f6f7fb;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  transition-property:
+    color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+}
+
+button,
+select {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid #6088fa;
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #fff;
+  background: #2947d9;
+}
+
+@layer components {
+  .ay-container {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .ay-eyebrow {
+    @apply text-xs font-bold tracking-[0.16em] text-brand-700 uppercase;
+  }
+
+  .ay-heading {
+    @apply text-3xl font-bold tracking-[-0.035em] text-slate-950 sm:text-4xl;
+  }
+
+  .ay-panel {
+    @apply rounded-2xl border border-slate-200/80 bg-white shadow-sm;
+  }
+
+  .ay-button-primary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-brand-700 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55;
+  }
+
+  .ay-button-secondary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .ay-text-link {
+    @apply inline-flex items-center gap-1.5 rounded-md font-bold text-brand-700 hover:text-brand-800 hover:underline focus-visible:outline-none;
+  }
+
+  .ay-label {
+    @apply block text-sm font-bold text-slate-800;
+  }
+
+  .ay-input {
+    @apply mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-950 shadow-xs placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500;
+  }
+
+  .ay-input-error {
+    @apply border-red-400 focus:border-red-500 focus:ring-red-100;
+  }
+
+  .ay-alert-error {
+    @apply rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800;
+  }
+
+  .ay-alert-success {
+    @apply rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

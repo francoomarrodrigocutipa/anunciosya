@@ -1,0 +1,178 @@
+openapi: 3.1.0
+info:
+  title: AnunciosYa - HU-10 advertiser profile
+  version: 1.0.0
+  description: Authenticated self-service profile read and update. Sign-in email is read-only.
+servers:
+  - url: http://127.0.0.1:8000/api/v1
+paths:
+  /advertiser/profile:
+    get:
+      operationId: getAdvertiserProfile
+      summary: Get the authenticated advertiser's profile
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Current advertiser profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdvertiserProfile"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+    put:
+      operationId: updateAdvertiserProfile
+      summary: Replace the authenticated advertiser's editable profile fields
+      description: >
+        The advertiser is derived from the authenticated session. The login email,
+        account ID, ownership, password and session fields are not editable.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdvertiserProfileUpdate"
+      responses:
+        "200":
+          description: Updated advertiser profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdvertiserProfile"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/CsrfRequired"
+        "409":
+          description: Profile version changed after the form was loaded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: profile_conflict
+                  message: El perfil cambió. Recarga la información antes de guardar.
+        "422":
+          description: Invalid profile fields or unsupported fields in the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error; the transaction is rolled back.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: anunciosya_session
+  schemas:
+    AdvertiserProfile:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - login_email
+        - profile_name
+        - profile_phone
+        - profile_contact_email
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        login_email:
+          type: string
+          format: email
+          readOnly: true
+        profile_name:
+          type: [string, "null"]
+          maxLength: 120
+        profile_phone:
+          type: [string, "null"]
+          maxLength: 32
+        profile_contact_email:
+          type: [string, "null"]
+          format: email
+          maxLength: 320
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    AdvertiserProfileUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - profile_name
+        - profile_phone
+        - profile_contact_email
+        - expected_updated_at
+      properties:
+        profile_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        profile_phone:
+          type: [string, "null"]
+          maxLength: 32
+          description: If present, 7-20 digits after normalization.
+        profile_contact_email:
+          type: [string, "null"]
+          format: email
+          maxLength: 320
+          description: General profile contact only; not the sign-in email and not unique.
+        expected_updated_at:
+          type: string
+          format: date-time
+          description: Timezone-aware version returned by the profile read.
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            fields:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+  responses:
+    AuthenticationRequired:
+      description: A valid advertiser session is required.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    CsrfRequired:
+      description: A valid CSRF cookie/header pair is required for update.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
