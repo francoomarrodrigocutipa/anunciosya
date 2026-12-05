@@ -30,12 +30,14 @@ async def test_profile_read_contract_exposes_only_safe_account_data(
     assert set(response.json()) == {
         "id",
         "login_email",
+        "google_linked",
         "profile_name",
         "profile_phone",
         "profile_contact_email",
         "updated_at",
     }
     assert response.json()["login_email"] == ACCOUNT["email"]
+    assert response.json()["google_linked"] is False
     assert response.json()["profile_name"] is None
     assert "password" not in response.text
     assert "token" not in response.text

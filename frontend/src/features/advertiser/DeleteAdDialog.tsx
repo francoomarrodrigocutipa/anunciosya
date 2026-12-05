@@ -69,14 +69,14 @@ export function DeleteAdDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/60 p-4"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-brand-950/65 p-4 backdrop-blur-sm"
       role="presentation"
     >
       <div
         aria-describedby="delete-ad-description"
         aria-labelledby="delete-ad-title"
         aria-modal="true"
-        className="ay-panel w-full max-w-lg p-6 shadow-xl sm:p-8"
+        className="ay-panel w-full max-w-lg border-t-4 border-t-red-600 p-6 shadow-xl sm:p-8"
         ref={dialogRef}
         role="alertdialog"
       >

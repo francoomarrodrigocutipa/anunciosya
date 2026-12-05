@@ -1,7 +1,7 @@
 # Tareas de implementación — Release 1
 
 **Alcance**: iteraciones 1 y 2; HU-01, HU-02, HU-03 y HU-06  
-**Referencias**: [plan general](plan.md), las cuatro especificaciones de esta carpeta y
+**Referencias**: [plan general e índice de historias](plan.md) y
 `.specify/memory/constitution.md`.
 
 ## Convenciones y dependencias

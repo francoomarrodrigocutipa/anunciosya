@@ -44,6 +44,9 @@ def valid_update_payload() -> dict[str, object]:
         ("contact_phone", "999 ABC 123"),
         ("contact_email", "correo-invalido"),
         ("category", "OTRA"),
+        ("price", "-1"),
+        ("price", "12.345"),
+        ("price", "100000000"),
     ],
 )
 def test_ad_creation_rejects_invalid_field_values(field: str, value: object) -> None:

@@ -2,8 +2,6 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, EmailStr, SecretStr, field_validator
 
-from app.auth.models import AccountRole
-
 
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -19,8 +17,8 @@ class RegisterRequest(BaseModel):
             raise ValueError("La contraseña debe tener entre 8 y 128 caracteres.")
         if not any(character.isalpha() for character in password):
             raise ValueError("La contraseña debe incluir al menos una letra.")
-        if not any(character.isdigit() for character in password):
-            raise ValueError("La contraseña debe incluir al menos un número.")
+        if not any(character.isdecimal() for character in password):
+            raise ValueError("La contraseña debe incluir al menos un dígito.")
         return value
 
 
@@ -34,4 +32,4 @@ class AdvertiserResponse(BaseModel):
 
     id: uuid.UUID
     email: EmailStr
-    role: AccountRole
+    can_review_payments: bool = False

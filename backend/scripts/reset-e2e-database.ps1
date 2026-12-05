@@ -75,16 +75,6 @@ try {
         throw "La fixture E2E de HU-10 no fue repetible."
     }
 
-    uv run python -m scripts.seed_hu05_e2e
-    if ($LASTEXITCODE -ne 0) {
-        throw "Falló la fixture E2E de HU-05."
-    }
-
-    uv run python -m scripts.seed_hu05_e2e
-    if ($LASTEXITCODE -ne 0) {
-        throw "La fixture E2E de HU-05 no fue repetible."
-    }
-
     uv run python -m scripts.seed_hu07_e2e
     if ($LASTEXITCODE -ne 0) {
         throw "Falló la fixture E2E de HU-07."
@@ -95,7 +85,7 @@ try {
         throw "La fixture E2E de HU-07 no fue repetible."
     }
 
-    Write-Output "Base E2E migrada; seed y fixtures HU-04/HU-05/HU-07/HU-08/HU-09/HU-10 ejecutados dos veces."
+    Write-Output "Base E2E migrada; seed y fixtures HU-04/HU-07/HU-08/HU-09/HU-10 ejecutados dos veces."
 }
 finally {
     Pop-Location

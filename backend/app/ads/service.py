@@ -13,13 +13,8 @@ from app.ads.models import (
     PaymentStatus,
     SimulatedPayment,
 )
-from app.ads.repository import (
-    AdminAdRecord,
-    AdRepository,
-    PrivateAdRecord,
-    PublicAdRecord,
-)
-from app.ads.schemas import AdCreateRequest, AdUpdateRequest, RetireAdRequest
+from app.ads.repository import AdRepository, PrivateAdRecord, PublicAdRecord
+from app.ads.schemas import AdCreateRequest, AdUpdateRequest
 from app.locations.models import Department, Province
 from app.locations.repository import LocationRepository
 
@@ -111,21 +106,11 @@ class PublicAdNotFoundError(Exception):
     pass
 
 
-class AdminAdNotFoundError(Exception):
-    pass
-
-
-class AdAlreadyRetiredError(Exception):
-    pass
-
-
-@dataclass(frozen=True)
-class AdminAdPage:
-    items: list[AdminAdRecord]
-    page: int
-    page_size: int
-    total_items: int
-    total_pages: int
+def publish_ad(ad: Ad, now: datetime) -> None:
+    ad.status = AdStatus.PUBLIC
+    ad.published_at = now
+    ad.expires_at = now + ADVERTISEMENT_LIFETIME
+    ad.updated_at = now
 
 
 class AdvertiserAdService:
@@ -174,6 +159,7 @@ class AdvertiserAdService:
             title=payload.title,
             description=payload.description,
             category=payload.category,
+            price=payload.price,
             department_id=payload.department_id,
             province_id=payload.province_id,
             contact_name=payload.contact_name,
@@ -200,7 +186,7 @@ class AdvertiserAdService:
             raise PrivateAdNotFoundError
         if ad.status == AdStatus.PUBLIC:
             raise AlreadyPublishedError
-        if ad.status != AdStatus.DRAFT:
+        if ad.status != AdStatus.DRAFT or await self.ads.get_payment_receipt(ad.id, advertiser_id):
             raise AdNotActivatableError
         return ad
 
@@ -264,10 +250,7 @@ class AdvertiserAdService:
         now = await self.ads.current_time()
         payment.status = PaymentStatus.CONFIRMED
         payment.decided_at = now
-        ad.status = AdStatus.PUBLIC
-        ad.published_at = now
-        ad.expires_at = now + ADVERTISEMENT_LIFETIME
-        ad.updated_at = now
+        publish_ad(ad, now)
         await self.ads.flush()
         record = await self._private_record(ad.id, advertiser_id)
         return ActivationResult(payment=payment, ad=record)
@@ -309,13 +292,17 @@ class AdvertiserAdService:
             raise PrivateAdNotFoundError
         if ad.status not in {AdStatus.DRAFT, AdStatus.PUBLIC}:
             raise AdNotEditableError
+        if ad.status == AdStatus.DRAFT and await self.ads.has_pending_receipt(ad.id):
+            raise AdNotEditableError
         if ad.updated_at != payload.expected_updated_at:
             raise AdEditConflictError
 
-        department, province = await self._validate_location(payload)
+        await self._validate_location(payload)
         ad.title = payload.title
         ad.description = payload.description
         ad.category = payload.category
+        if "price" in payload.model_fields_set:
+            ad.price = payload.price
         ad.department_id = payload.department_id
         ad.province_id = payload.province_id
         ad.contact_name = payload.contact_name
@@ -326,12 +313,7 @@ class AdvertiserAdService:
         ad.updated_at = datetime.now(UTC)
         await self.ads.flush()
 
-        return PrivateAdRecord(
-            ad=ad,
-            department_name=department.name,
-            province_name=province.name,
-            as_of=await self.ads.current_time(),
-        )
+        return await self._private_record(ad.id, advertiser_id)
 
     async def withdraw(
         self,
@@ -362,7 +344,7 @@ class AdvertiserAdService:
         ad = await self.ads.get_for_owner_for_update(ad_id, advertiser_id)
         if ad is None:
             raise PrivateAdNotFoundError
-        if ad.status != AdStatus.DRAFT:
+        if ad.status != AdStatus.DRAFT or await self.ads.has_pending_receipt(ad.id):
             raise AdNotDeletableError
         await self.ads.delete(ad)
 
@@ -411,6 +393,7 @@ class PublicAdSearchService:
     async def search(
         self,
         *,
+        query_text: str | None = None,
         department_id: uuid.UUID | None,
         province_id: uuid.UUID | None,
         category: AdCategory | None,
@@ -446,6 +429,7 @@ class PublicAdSearchService:
                 )
 
         items, total_items = await self.ads.search_public(
+            query_text=query_text,
             department_id=department_id,
             province_id=province_id,
             category=category,
@@ -464,105 +448,4 @@ class PublicAdSearchService:
         record = await self.ads.get_public_record(ad_id)
         if record is None:
             raise PublicAdNotFoundError
-        return record
-
-
-class AdminAdService:
-    def __init__(
-        self,
-        ads: AdRepository,
-        locations: LocationRepository,
-    ) -> None:
-        self.ads = ads
-        self.locations = locations
-
-    async def _validate_location_filters(
-        self,
-        department_id: uuid.UUID | None,
-        province_id: uuid.UUID | None,
-    ) -> None:
-        if province_id is not None and department_id is None:
-            raise SearchValidationError(
-                {"department_id": ["Selecciona un departamento para filtrar por provincia."]}
-            )
-        if department_id is not None:
-            department = await self.locations.get_department(department_id)
-            if department is None:
-                raise SearchValidationError(
-                    {"department_id": ["Selecciona un departamento válido."]}
-                )
-        if province_id is not None and department_id is not None:
-            province = await self.locations.get_province_for_department(
-                province_id,
-                department_id,
-            )
-            if province is None:
-                raise SearchValidationError(
-                    {
-                        "province_id": [
-                            "Selecciona una provincia que pertenezca al departamento."
-                        ]
-                    }
-                )
-
-    async def search(
-        self,
-        *,
-        query_text: str | None,
-        ad_status: AdStatus | None,
-        source: AdSource | None,
-        category: AdCategory | None,
-        department_id: uuid.UUID | None,
-        province_id: uuid.UUID | None,
-        page: int,
-        page_size: int,
-    ) -> AdminAdPage:
-        await self._validate_location_filters(department_id, province_id)
-        normalized_query = query_text.strip() if query_text else None
-        items, total_items = await self.ads.search_admin(
-            query_text=normalized_query or None,
-            ad_status=ad_status,
-            source=source,
-            category=category,
-            department_id=department_id,
-            province_id=province_id,
-            page=page,
-            page_size=page_size,
-        )
-        return AdminAdPage(
-            items=items,
-            page=page,
-            page_size=page_size,
-            total_items=total_items,
-            total_pages=math.ceil(total_items / page_size) if total_items else 0,
-        )
-
-    async def get(self, ad_id: uuid.UUID) -> AdminAdRecord:
-        record = await self.ads.get_admin_record(ad_id)
-        if record is None:
-            raise AdminAdNotFoundError
-        return record
-
-    async def retire(
-        self,
-        ad_id: uuid.UUID,
-        administrator_id: uuid.UUID,
-        payload: RetireAdRequest,
-    ) -> AdminAdRecord:
-        ad = await self.ads.get_for_update(ad_id)
-        if ad is None:
-            raise AdminAdNotFoundError
-        if ad.status in {AdStatus.WITHDRAWN, AdStatus.RETIRED}:
-            raise AdAlreadyRetiredError
-
-        now = datetime.now(UTC)
-        ad.status = AdStatus.RETIRED
-        ad.removal_reason = payload.reason
-        ad.retired_at = now
-        ad.retired_by_administrator_id = administrator_id
-        ad.updated_at = now
-        await self.ads.flush()
-        record = await self.ads.get_admin_record(ad.id)
-        if record is None:
-            raise AdminAdNotFoundError
         return record

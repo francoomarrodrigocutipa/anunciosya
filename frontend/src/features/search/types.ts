@@ -3,6 +3,7 @@ import type { AdCategory } from "../ads/categories";
 export type PublicAdCategory = AdCategory;
 
 export interface SearchFilters {
+  q: string;
   department_id: string;
   province_id: string;
   category: PublicAdCategory | "";
@@ -16,12 +17,14 @@ export interface DepartmentOption {
 
 export interface ProvinceOption extends DepartmentOption {
   department_id: string;
+  principal_city?: string | null;
 }
 
 export interface PublicAdSummary {
   id: string;
   title: string;
   category: PublicAdCategory;
+  price: string | null;
   department: {
     id: string;
     name: string;

@@ -16,8 +16,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.ads.models import Ad, AdCategory, AdSource, AdStatus
-from app.auth.models import AccountRole, Advertiser
-from app.auth.security import hash_password
+from app.auth.models import Advertiser
 from app.core.config import get_settings
 from app.database.session import get_session
 from app.locations.models import Department, Province
@@ -34,14 +33,6 @@ class SampleRecords:
     draft_b_id: uuid.UUID
     public_a_id: uuid.UUID
     public_demo_id: uuid.UUID
-
-
-@dataclass(frozen=True)
-class FixtureAccount:
-    id: uuid.UUID
-    email: str
-    password: str
-    role: AccountRole
 
 
 def require_test_database_url() -> str:
@@ -122,6 +113,9 @@ async def api_client(
                 raise
 
     app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[get_settings] = lambda: get_settings().model_copy(
+        update={"environment": "test", "test_payment_simulation": True}
+    )
     try:
         async with AsyncClient(
             transport=ASGITransport(app=app),
@@ -130,49 +124,6 @@ async def api_client(
             yield client
     finally:
         app.dependency_overrides.clear()
-
-
-@pytest_asyncio.fixture
-async def administrator_account(
-    clean_database: None,
-    test_session_factory: async_sessionmaker[AsyncSession],
-) -> FixtureAccount:
-    password = "ClaveAdmin123"
-    account = Advertiser(
-        email="fixture-admin@example.com",
-        password_hash=hash_password(password),
-        role=AccountRole.ADMIN,
-    )
-    async with test_session_factory() as session, session.begin():
-        session.add(account)
-        await session.flush()
-    return FixtureAccount(
-        id=account.id,
-        email=account.email,
-        password=password,
-        role=AccountRole.ADMIN,
-    )
-
-
-@pytest_asyncio.fixture
-async def advertiser_account(
-    clean_database: None,
-    test_session_factory: async_sessionmaker[AsyncSession],
-) -> FixtureAccount:
-    password = "ClaveAdvertiser123"
-    account = Advertiser(
-        email="fixture-advertiser@example.com",
-        password_hash=hash_password(password),
-    )
-    async with test_session_factory() as session, session.begin():
-        session.add(account)
-        await session.flush()
-    return FixtureAccount(
-        id=account.id,
-        email=account.email,
-        password=password,
-        role=AccountRole.ADVERTISER,
-    )
 
 
 @pytest_asyncio.fixture

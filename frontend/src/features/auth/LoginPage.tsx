@@ -5,6 +5,7 @@ import { AuthPageShell } from "../../components/auth/AuthPageShell";
 import { AuthField } from "../../components/forms/AuthField";
 import { ArrowRightIcon, CheckCircleIcon } from "../../components/ui/Icons";
 import { getAuthErrorMessage } from "./auth-error";
+import { GoogleAccess } from "./GoogleAccess";
 import { useSession } from "./SessionContext";
 
 interface LoginLocationState {
@@ -27,12 +28,9 @@ export function LoginPage() {
     setError(null);
     setIsSubmitting(true);
     try {
-      const current = await login({ email, password });
-      navigate(
-        state.from ??
-          (current.role === "ADMIN" ? "/admin/anuncios" : "/anunciante/panel"),
-        { replace: true },
-      );
+      const account = await login({ email, password });
+      const home = account.can_review_payments ? "/revision/pagos" : "/anunciante/panel";
+      navigate(state.from ?? home, { replace: true });
     } catch (submissionError) {
       setError(submissionError);
     } finally {
@@ -47,6 +45,7 @@ export function LoginPage() {
       title="Iniciar sesión"
       titleId="login-title"
     >
+      <GoogleAccess action="login" />
       {state.registered && (
         <div className="ay-alert-success mt-6 flex gap-3" role="status">
           <CheckCircleIcon className="mt-0.5 size-5 shrink-0 text-emerald-700" />

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { CheckCircleIcon, LockIcon } from "../ui/Icons";
+import { ClipboardIcon, GlobeIcon, LockIcon } from "../ui/Icons";
 
 export function AuthPageShell({
   children,
@@ -18,36 +18,38 @@ export function AuthPageShell({
   return (
     <section
       aria-labelledby={titleId}
-      className="mx-auto grid min-w-0 max-w-5xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/5 lg:grid-cols-[0.9fr_1.1fr]"
+      className="ay-panel mx-auto grid max-w-5xl overflow-hidden rounded-3xl md:grid-cols-[0.9fr_1.1fr]"
     >
-      <div className="hidden bg-slate-950 p-10 text-white lg:flex lg:flex-col lg:justify-between">
+      <div className="ay-map-surface hidden flex-col justify-between p-7 text-white md:flex lg:p-10">
         <div>
-          <span className="inline-flex size-11 items-center justify-center rounded-2xl bg-brand-500/20 text-brand-200 ring-1 ring-brand-300/20">
+          <span className="inline-grid size-12 place-items-center rounded-xl bg-citrus text-brand-950">
             <LockIcon className="size-5" />
           </span>
-          <p className="mt-8 text-sm font-bold tracking-[0.14em] text-brand-200 uppercase">
-            Espacio para anunciantes
+          <p className="mt-7 text-xs font-bold tracking-[0.14em] text-citrus uppercase">
+            Tu espacio de anunciante
           </p>
-          <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em]">
-            Gestiona tus anuncios con claridad.
+          <h2 className="mt-3 max-w-xs text-3xl leading-tight font-extrabold tracking-[-0.04em] lg:text-4xl">
+            Tus anuncios, en un solo lugar.
           </h2>
-          <p className="mt-4 leading-7 text-slate-300">
-            Crea borradores, publícalos cuando estén listos y consulta toda su
-            información desde un espacio organizado.
+          <p className="mt-4 max-w-xs leading-relaxed text-brand-100">
+            Prepara tus borradores y consulta el estado de tus publicaciones desde tu cuenta.
           </p>
         </div>
-        <ul className="mt-10 space-y-4 text-sm font-semibold text-slate-200">
-          <li className="flex items-center gap-3">
-            <CheckCircleIcon className="size-5 text-brand-300" />
-            Cuenta protegida
+        <ul className="mt-8 space-y-2 text-sm font-bold">
+          <li className="flex items-center gap-3 rounded-xl border border-white/20 bg-brand-950/80 p-3">
+            <ClipboardIcon className="size-5 text-brand-200" />
+            Gestiona tus borradores
           </li>
-          <li className="flex items-center gap-3">
-            <CheckCircleIcon className="size-5 text-brand-300" />
-            Publicación bajo tu control
+          <li className="flex items-center gap-3 rounded-xl border border-white/20 bg-brand-950/80 p-3">
+            <GlobeIcon className="size-5 text-brand-200" />
+            Consulta tus publicaciones
           </li>
         </ul>
       </div>
-      <div className="min-w-0 p-6 sm:p-10 lg:p-12">
+      <div className="min-w-0 border-t-4 border-brand-600 p-5 sm:p-9 md:border-t-0 lg:p-12">
+        <span className="ay-icon-tile mb-4 md:hidden">
+          <LockIcon className="size-5" />
+        </span>
         <p className="ay-eyebrow">{eyebrow}</p>
         <h1 className="ay-heading mt-3" id={titleId}>
           {title}

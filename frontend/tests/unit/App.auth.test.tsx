@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,7 +16,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function unauthenticatedFetch() {
+function unauthenticatedFetch(googleEnabled = false) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith("/auth/me")) {
@@ -30,6 +30,12 @@ function unauthenticatedFetch() {
     }
     if (url.endsWith("/auth/login") && init?.method === "POST") {
       return jsonResponse(advertiser);
+    }
+    if (url.endsWith("/auth/google/status")) {
+      return jsonResponse({ enabled: googleEnabled });
+    }
+    if (url.endsWith("/auth/google/start") && init?.method === "POST") {
+      return jsonResponse({ authorization_url: "#google-autorizacion" });
     }
     throw new Error(`Solicitud no simulada: ${url}`);
   });
@@ -73,12 +79,66 @@ describe("experiencias de autenticación", () => {
     const email = await screen.findByLabelText("Correo electrónico");
     const password = screen.getByLabelText("Contraseña");
     const submit = screen.getByRole("button", { name: "Crear cuenta" });
+    expect(screen.queryByRole("button", { name: "Registrarse con Google" })).toBeNull();
 
     await user.click(email);
     await user.tab();
     expect(password).toHaveFocus();
     await user.tab();
+    expect(screen.getByRole("button", { name: "Mostrar contraseña" })).toHaveFocus();
+    await user.tab();
     expect(submit).toHaveFocus();
+  });
+
+  it("muestra los requisitos al escribir y permite revelar u ocultar la contraseña", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", unauthenticatedFetch());
+    window.history.replaceState({}, "", "/registro");
+    render(<App />);
+
+    const password = await screen.findByLabelText("Contraseña");
+    expect(password).toHaveAttribute("type", "password");
+    expect(screen.getByText("Al menos un dígito")).toHaveTextContent("Pendiente:");
+    await user.type(password, "Contraseña");
+    expect(screen.getByText("Entre 8 y 128 caracteres")).toHaveTextContent("Cumplido:");
+    expect(screen.getByText("Al menos una letra")).toHaveTextContent("Cumplido:");
+    await user.type(password, "９");
+    expect(screen.getByText("Al menos un dígito")).toHaveTextContent("Cumplido:");
+
+    await user.click(screen.getByRole("button", { name: "Mostrar contraseña" }));
+    expect(password).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Ocultar contraseña" }));
+    expect(password).toHaveAttribute("type", "password");
+    expect(password).toHaveValue("Contraseña９");
+  });
+
+  it.each([
+    ["/registro", "register", "Registrarse con Google"],
+    ["/iniciar-sesion", "login", "Iniciar sesión con Google"],
+  ])("permite continuar con Google desde %s", async (path, action, name) => {
+    const user = userEvent.setup();
+    const fetchMock = unauthenticatedFetch(true);
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState({}, "", path);
+
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name }));
+
+    await waitFor(() => expect(window.location.hash).toBe("#google-autorizacion"));
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/auth\/google\/start$/),
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ action }) }),
+    );
+  });
+
+  it("indica cómo vincular Google si el correo ya pertenece a una cuenta", async () => {
+    vi.stubGlobal("fetch", unauthenticatedFetch(true));
+    window.history.replaceState({}, "", "/iniciar-sesion?google=existing_account");
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /entra con tu contraseña y vincula Google desde Mi perfil/i,
+    );
   });
 
   it("registra sin iniciar sesión automáticamente", async () => {

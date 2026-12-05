@@ -60,6 +60,24 @@ export function CalendarIcon(props: IconProps) {
   );
 }
 
+export function CarIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m5 10 1.7-4h10.6l1.7 4M5 17v2m14-2v2M6.5 13.5h1m9 0h1" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+      <rect x="3" y="10" width="18" height="7" rx="2" stroke="currentColor" strokeWidth="1.8" />
+    </Icon>
+  );
+}
+
+export function ChatIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M20 11.5a8 8 0 0 1-8 8c-1.3 0-2.5-.3-3.6-.8L4 20l1.4-4.1A8 8 0 1 1 20 11.5Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.8" />
+      <path d="M9 11.5h6" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+    </Icon>
+  );
+}
+
 export function CheckCircleIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -73,6 +91,14 @@ export function ChevronLeftIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <path d="m14.5 6-6 6 6 6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+    </Icon>
+  );
+}
+
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m6 9.5 6 6 6-6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
     </Icon>
   );
 }
@@ -143,6 +169,14 @@ export function MailIcon(props: IconProps) {
     <Icon {...props}>
       <rect height="15" rx="2" stroke="currentColor" strokeWidth="1.8" width="19" x="2.5" y="4.5" />
       <path d="m4 7 8 6 8-6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+    </Icon>
+  );
+}
+
+export function PackageIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Zm0 0 8 4.5 8-4.5M12 12v9M8 5.25l8 4.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
     </Icon>
   );
 }

@@ -4,88 +4,16 @@ import { useNavigate } from "react-router-dom";
 import { CheckCircleIcon, UserIcon } from "../../components/ui/Icons";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { ApiError, type ApiFieldErrors } from "../../lib/api/types";
+import { GoogleAccess } from "../auth/GoogleAccess";
 import { FieldErrorSummary } from "./FieldErrorSummary";
 import { profileApi } from "./profile-api";
-import type { AdvertiserProfile } from "./profile-types";
-
-interface ProfileValues {
-  profile_name: string;
-  profile_phone: string;
-  profile_contact_email: string;
-}
-
-const EMPTY_VALUES: ProfileValues = {
-  profile_name: "",
-  profile_phone: "",
-  profile_contact_email: "",
-};
-
-const PHONE_ALLOWED = /^\+?[\d\s()-]+$/;
-const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function valuesFromProfile(profile: AdvertiserProfile): ProfileValues {
-  return {
-    profile_name: profile.profile_name ?? "",
-    profile_phone: profile.profile_phone ?? "",
-    profile_contact_email: profile.profile_contact_email ?? "",
-  };
-}
-
-function validateProfile(values: ProfileValues): ApiFieldErrors {
-  const errors: ApiFieldErrors = {};
-  const name = values.profile_name.trim();
-  const phone = values.profile_phone.trim();
-  const email = values.profile_contact_email.trim();
-
-  if (!name) {
-    errors.profile_name = ["Indica tu nombre personal o comercial."];
-  } else if (name.length > 120) {
-    errors.profile_name = ["El nombre no puede superar 120 caracteres."];
-  }
-
-  if (phone) {
-    const digits = phone.replace(/\D/g, "");
-    if (!PHONE_ALLOWED.test(phone)) {
-      errors.profile_phone = [
-        "El teléfono solo admite dígitos, espacios, paréntesis, guiones y un prefijo internacional.",
-      ];
-    } else if (digits.length < 7 || digits.length > 20) {
-      errors.profile_phone = ["El teléfono debe contener entre 7 y 20 dígitos."];
-    }
-  }
-
-  if (email && !EMAIL_FORMAT.test(email)) {
-    errors.profile_contact_email = ["Indica un correo electrónico válido."];
-  } else if (!phone && !email) {
-    errors.profile_contact_email = ["Indica un teléfono o correo electrónico."];
-  }
-
-  return errors;
-}
-
-function inputClass(error?: string[]) {
-  return `ay-input ${error ? "ay-input-error" : ""}`;
-}
-
-function FieldError({
-  field,
-  errors,
-}: {
-  field: keyof ProfileValues;
-  errors: ApiFieldErrors;
-}) {
-  const error = errors[field]?.[0];
-  return error ? (
-    <p className="mt-1.5 text-sm font-semibold text-red-700" id={`${field}-error`}>
-      {error}
-    </p>
-  ) : null;
-}
+import type { AdvertiserProfile, ContactList } from "./profile-types";
+import { SavedContacts } from "./SavedContacts";
 
 export function AdvertiserProfilePage() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<AdvertiserProfile | null>(null);
-  const [values, setValues] = useState<ProfileValues>(EMPTY_VALUES);
+  const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -102,7 +30,7 @@ export function AdvertiserProfilePage() {
     try {
       const current = await profileApi.get();
       setProfile(current);
-      setValues(valuesFromProfile(current));
+      setName(current.profile_name ?? "");
       setFieldErrors({});
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -119,18 +47,19 @@ export function AdvertiserProfilePage() {
     void loadProfile();
   }, [loadProfile]);
 
-  const changeValue = (field: keyof ProfileValues, value: string) => {
-    setValues((current) => ({ ...current, [field]: value }));
-    setFieldErrors((current) => {
-      if (!current[field]) {
-        return current;
-      }
-      const next = { ...current };
-      delete next[field];
-      return next;
-    });
+  const changeName = (value: string) => {
+    setName(value);
+    setFieldErrors({});
     setGeneralError(null);
     setSuccess(null);
+  };
+
+  const updateProfileVersion = (contacts: ContactList) => {
+    setProfile((current) =>
+      current && current.profile_name === contacts.profile_name
+        ? { ...current, updated_at: contacts.updated_at }
+        : current,
+    );
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -139,9 +68,9 @@ export function AdvertiserProfilePage() {
       return;
     }
 
-    const validationErrors = validateProfile(values);
-    if (Object.keys(validationErrors).length > 0) {
-      setFieldErrors(validationErrors);
+    const profileName = name.trim();
+    if (!profileName) {
+      setFieldErrors({ profile_name: ["Indica tu nombre personal o comercial."] });
       setGeneralError("Revisa los datos antes de guardar.");
       setSuccess(null);
       return;
@@ -153,15 +82,12 @@ export function AdvertiserProfilePage() {
     setSuccess(null);
     setHasConflict(false);
     try {
-      const updated = await profileApi.update({
-        profile_name: values.profile_name.trim(),
-        profile_phone: values.profile_phone.trim() || null,
-        profile_contact_email:
-          values.profile_contact_email.trim().toLowerCase() || null,
+      const updated = await profileApi.updateName({
+        profile_name: profileName,
         expected_updated_at: profile.updated_at,
       });
       setProfile(updated);
-      setValues(valuesFromProfile(updated));
+      setName(updated.profile_name ?? "");
       setSuccess("Tu perfil se actualizó correctamente.");
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -214,16 +140,17 @@ export function AdvertiserProfilePage() {
   return (
     <section
       aria-labelledby="profile-title"
-      className="mx-auto min-w-0 max-w-3xl"
+      className="mx-auto min-w-0 max-w-5xl"
     >
-      <p className="ay-eyebrow">Área privada</p>
-      <h1 className="ay-heading mt-2" id="profile-title">
-        Mi perfil
-      </h1>
-      <p className="mt-3 max-w-2xl text-slate-600">
-        Mantén vigentes tus datos generales. Los contactos de cada anuncio se
-        administran por separado.
-      </p>
+      <header className="ay-page-header">
+        <p className="ay-eyebrow">Configuración de la cuenta</p>
+        <h1 className="ay-heading mt-2" id="profile-title">
+          Mi perfil
+        </h1>
+        <p className="mt-3 max-w-2xl text-slate-600">
+          Guarda tu nombre y los medios de contacto que quieras reutilizar en tus anuncios.
+        </p>
+      </header>
 
       {success && (
         <div
@@ -251,128 +178,58 @@ export function AdvertiserProfilePage() {
         </div>
       )}
 
-      <form className="mt-8 space-y-6" noValidate onSubmit={submit}>
-        <FieldErrorSummary fields={fieldErrors} />
-
-        <div className="ay-panel p-5 sm:p-7">
-          <div className="flex items-start gap-4 border-b border-slate-200 pb-5">
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-              <UserIcon className="size-5" />
-            </span>
-            <div>
-              <h2 className="text-lg font-bold text-slate-950">
-                Identidad de la cuenta
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                El correo para iniciar sesión no se puede cambiar desde este
-                formulario.
-              </p>
+      <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]">
+        <form className="ay-panel space-y-4 p-5 sm:p-7" noValidate onSubmit={submit}>
+          <FieldErrorSummary fields={fieldErrors} />
+          <fieldset className="min-w-0 space-y-5">
+            <legend className="sr-only">Datos generales del perfil</legend>
+            <div className="ay-section-heading">
+              <span className="ay-icon-tile"><UserIcon className="size-5" /></span>
+              <div>
+                <h2 className="text-xl font-extrabold tracking-tight text-ink-950">Nombre del perfil</h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Es el nombre que se usa al guardar un anuncio con uno de tus contactos.
+                </p>
+              </div>
             </div>
-          </div>
-          <dl className="mt-5">
-            <dt className="ay-label">Correo de inicio de sesión</dt>
-            <dd className="mt-2 break-all rounded-xl bg-slate-100 px-4 py-3 text-slate-800">
-              {profile.login_email}
-            </dd>
-          </dl>
-        </div>
-
-        <fieldset className="ay-panel space-y-5 p-5 sm:p-7">
-          <legend className="sr-only">Datos generales del perfil</legend>
-          <div>
-            <h2 className="text-lg font-bold text-slate-950">
-              Datos generales
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Indica tu nombre y al menos un teléfono o correo de contacto.
-            </p>
-          </div>
-
-          <div>
-            <label className="ay-label" htmlFor="profile_name">
-              Nombre personal o comercial
-            </label>
-            <input
-              aria-describedby={
-                fieldErrors.profile_name ? "profile_name-error" : undefined
-              }
-              aria-invalid={Boolean(fieldErrors.profile_name)}
-              className={inputClass(fieldErrors.profile_name)}
-              id="profile_name"
-              maxLength={120}
-              onChange={(event) =>
-                changeValue("profile_name", event.target.value)
-              }
-              required
-              value={values.profile_name}
-            />
-            <FieldError errors={fieldErrors} field="profile_name" />
-          </div>
-
-          <div className="grid gap-5 sm:grid-cols-2">
             <div>
-              <label className="ay-label" htmlFor="profile_phone">
-                Teléfono general
+              <label className="ay-label" htmlFor="profile_name">
+                Nombre personal o comercial
               </label>
               <input
-                aria-describedby={
-                  fieldErrors.profile_phone ? "profile_phone-error" : undefined
-                }
-                aria-invalid={Boolean(fieldErrors.profile_phone)}
-                className={inputClass(fieldErrors.profile_phone)}
-                id="profile_phone"
-                inputMode="tel"
-                onChange={(event) =>
-                  changeValue("profile_phone", event.target.value)
-                }
-                type="tel"
-                value={values.profile_phone}
+                aria-describedby={fieldErrors.profile_name ? "profile_name-error" : undefined}
+                aria-invalid={Boolean(fieldErrors.profile_name)}
+                className={`ay-input ${fieldErrors.profile_name ? "ay-input-error" : ""}`}
+                id="profile_name"
+                maxLength={120}
+                onChange={(event) => changeName(event.target.value)}
+                required
+                value={name}
               />
-              <FieldError errors={fieldErrors} field="profile_phone" />
+              {fieldErrors.profile_name && (
+                <p className="mt-1.5 text-sm font-semibold text-red-700" id="profile_name-error">
+                  {fieldErrors.profile_name[0]}
+                </p>
+              )}
             </div>
-            <div>
-              <label className="ay-label" htmlFor="profile_contact_email">
-                Correo general de contacto
-              </label>
-              <input
-                aria-describedby={
-                  fieldErrors.profile_contact_email
-                    ? "profile_contact_email-error"
-                    : undefined
-                }
-                aria-invalid={Boolean(fieldErrors.profile_contact_email)}
-                className={inputClass(fieldErrors.profile_contact_email)}
-                id="profile_contact_email"
-                maxLength={320}
-                onChange={(event) =>
-                  changeValue("profile_contact_email", event.target.value)
-                }
-                type="email"
-                value={values.profile_contact_email}
-              />
-              <FieldError errors={fieldErrors} field="profile_contact_email" />
-            </div>
+          </fieldset>
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            <button
+              className="ay-button-secondary flex-1 sm:flex-none"
+              disabled={isSubmitting}
+              onClick={() => navigate("/anunciante/panel")}
+              type="button"
+            >
+              Cancelar
+            </button>
+            <button className="ay-button-primary flex-1 sm:flex-none" disabled={isSubmitting} type="submit">
+              {isSubmitting ? "Guardando…" : "Guardar cambios"}
+            </button>
           </div>
-        </fieldset>
-
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <button
-            className="ay-button-secondary"
-            disabled={isSubmitting}
-            onClick={() => navigate("/anunciante/panel")}
-            type="button"
-          >
-            Cancelar
-          </button>
-          <button
-            className="ay-button-primary"
-            disabled={isSubmitting}
-            type="submit"
-          >
-            {isSubmitting ? "Guardando…" : "Guardar cambios"}
-          </button>
-        </div>
-      </form>
+        </form>
+        <SavedContacts onContactsChange={updateProfileVersion} />
+      </div>
+      <GoogleAccess action="link" linked={profile.google_linked} />
     </section>
   );
 }

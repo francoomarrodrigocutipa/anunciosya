@@ -19,5 +19,9 @@ export function LogoutPage() {
     });
   }, [logout, navigate]);
 
-  return <LoadingState message="Cerrando sesión…" />;
+  return (
+    <main className="ay-container py-8">
+      <LoadingState message="Cerrando sesión…" />
+    </main>
+  );
 }

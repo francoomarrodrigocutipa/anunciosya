@@ -10,6 +10,7 @@ from app.auth.dependencies import (
     AuthDependency,
     CsrfDependency,
 )
+from app.auth.models import Advertiser
 from app.auth.schemas import AdvertiserResponse, LoginRequest, RegisterRequest
 from app.auth.service import (
     AuthService,
@@ -22,6 +23,14 @@ from app.database.session import get_session
 router = APIRouter(prefix="/auth", tags=["auth"])
 DatabaseSession = Annotated[AsyncSession, Depends(get_session)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
+
+
+def session_advertiser(advertiser: Advertiser, settings: Settings) -> AdvertiserResponse:
+    return AdvertiserResponse(
+        id=advertiser.id,
+        email=advertiser.email,
+        can_review_payments=advertiser.id in settings.payment_reviewer_ids,
+    )
 
 
 def set_auth_cookies(
@@ -119,12 +128,12 @@ async def login(
         new_session.csrf_token,
         settings,
     )
-    return AdvertiserResponse.model_validate(new_session.advertiser)
+    return session_advertiser(new_session.advertiser, settings)
 
 
 @router.get("/me", response_model=AdvertiserResponse)
-async def me(auth: AuthDependency) -> AdvertiserResponse:
-    return AdvertiserResponse.model_validate(auth.advertiser)
+async def me(auth: AuthDependency, settings: AppSettings) -> AdvertiserResponse:
+    return session_advertiser(auth.advertiser, settings)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

@@ -1,8 +1,8 @@
 import type { AdCategory as SharedAdCategory } from "../ads/categories";
+import type { ReceiptStatus, ReceiptSummary } from "../payments/types";
 
 export type AdCategory = SharedAdCategory;
-export type AdStatus = "DRAFT" | "PUBLIC" | "WITHDRAWN" | "RETIRED";
-export type PaymentStatus = "PENDING" | "CONFIRMED" | "CANCELLED";
+export type AdStatus = "DRAFT" | "PUBLIC" | "WITHDRAWN";
 export type ExpiryStatus =
   | "NOT_APPLICABLE"
   | "ACTIVE"
@@ -17,6 +17,7 @@ export interface LocationOption {
 
 export interface ProvinceOption extends LocationOption {
   department_id: string;
+  principal_city?: string | null;
 }
 
 export interface LocationSummary {
@@ -31,6 +32,7 @@ export interface PrivateAd {
   title: string;
   description: string;
   category: AdCategory;
+  price: string | null;
   department: LocationSummary;
   province: LocationSummary;
   contact_name: string;
@@ -43,8 +45,9 @@ export interface PrivateAd {
   remaining_days: number | null;
   expiry_status: ExpiryStatus;
   withdrawn_at: string | null;
-  removal_reason: string | null;
-  retired_at: string | null;
+  payment_in_review?: boolean;
+  payment_status?: ReceiptStatus | null;
+  payment_rejection_reason?: string | null;
 }
 
 export interface ExpirationSummary {
@@ -65,6 +68,7 @@ export interface AdFormValues {
   title: string;
   description: string;
   category: AdCategory;
+  price: string | null;
   department_id: string;
   province_id: string;
   contact_name: string;
@@ -74,27 +78,19 @@ export interface AdFormValues {
 
 export type CreateAdInput = AdFormValues;
 
+export type AdContact = Pick<AdFormValues, "contact_name" | "contact_phone" | "contact_email">;
+
 export interface UpdateAdInput extends AdFormValues {
   expected_updated_at: string;
 }
 
-export interface PaymentSimulation {
-  id: string;
-  ad_id: string;
-  amount: number;
-  currency: "PEN";
-  status: PaymentStatus;
-  created_at: string;
-  decided_at: string | null;
-  demonstration_notice: string;
+export interface ReceiptPayment {
   ad: {
     id: string;
     title: string;
     updated_at: string;
   };
-}
-
-export interface ActivationResult {
-  payment: PaymentSimulation;
-  ad: PrivateAd;
+  amount: number;
+  currency: "PEN";
+  receipt: ReceiptSummary | null;
 }

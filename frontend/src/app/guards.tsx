@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 
 import { Brand } from "../components/ui/Brand";
 import { useSession } from "../features/auth/SessionContext";
@@ -22,7 +22,7 @@ function SessionLoading() {
   );
 }
 
-export function RequireAdvertiser() {
+export function RequireSession() {
   const { advertiser, initializationError, isLoading } = useSession();
   const location = useLocation();
 
@@ -48,44 +48,13 @@ export function RequireAdvertiser() {
         to="/iniciar-sesion"
       />
     );
-  }
-  if (advertiser.role === "ADMIN") {
-    return <Navigate replace to="/admin/anuncios" />;
   }
   return <Outlet />;
 }
 
-export function RequireAdministrator() {
-  const { advertiser, initializationError, isLoading } = useSession();
-  const location = useLocation();
-
-  if (isLoading) {
-    return <SessionLoading />;
-  }
-  if (initializationError) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-slate-100 p-4">
-        <div className="ay-panel w-full max-w-lg p-6">
-          <p className="ay-alert-error" role="alert">
-            {initializationError}
-          </p>
-        </div>
-      </main>
-    );
-  }
-  if (!advertiser) {
-    return (
-      <Navigate
-        replace
-        state={{ from: `${location.pathname}${location.search}` }}
-        to="/iniciar-sesion"
-      />
-    );
-  }
-  if (advertiser.role !== "ADMIN") {
-    return <Navigate replace to="/anunciante/panel" />;
-  }
-  return <Outlet />;
+export function RequireAdvertiser() {
+  const { advertiser } = useSession();
+  return advertiser?.can_review_payments ? <Navigate replace to="/revision/pagos" /> : <Outlet />;
 }
 
 export function PublicOnlyRoute() {
@@ -94,11 +63,23 @@ export function PublicOnlyRoute() {
     return <SessionLoading />;
   }
   return advertiser ? (
-    <Navigate
-      replace
-      to={advertiser.role === "ADMIN" ? "/admin/anuncios" : "/anunciante/panel"}
-    />
+    <Navigate replace to={advertiser.can_review_payments ? "/revision/pagos" : "/anunciante/panel"} />
   ) : (
     <Outlet />
   );
+}
+
+export function RequirePaymentReviewer() {
+  const { advertiser } = useSession();
+  if (!advertiser?.can_review_payments) {
+    return (
+      <main className="ay-container py-8">
+        <div className="ay-panel mx-auto max-w-xl p-5">
+          <p className="ay-alert-error" role="alert">No tienes permiso para revisar pagos.</p>
+          <Link className="ay-text-link mt-4 min-h-10" to="/anunciante/panel">Volver a mi panel</Link>
+        </div>
+      </main>
+    );
+  }
+  return <Outlet />;
 }

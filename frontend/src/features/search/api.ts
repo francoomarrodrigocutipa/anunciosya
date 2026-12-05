@@ -9,6 +9,9 @@ import type {
 export const publicAdsApi = {
   search(filters: SearchFilters, page: number): Promise<PublicAdSearchResult> {
     const params = new URLSearchParams();
+    if (filters.q) {
+      params.set("q", filters.q);
+    }
     if (filters.department_id) {
       params.set("department_id", filters.department_id);
     }

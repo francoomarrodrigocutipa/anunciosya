@@ -6,7 +6,6 @@ import { App } from "../../src/app/App";
 const advertiser = {
   id: "3d64eb5b-547b-4b34-93ed-af4399061e48",
   email: "anunciante@example.com",
-  role: "ADVERTISER",
 };
 
 function jsonResponse(body: unknown, status = 200): Response {

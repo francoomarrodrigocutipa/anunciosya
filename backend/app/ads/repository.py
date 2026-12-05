@@ -1,8 +1,9 @@
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from unicodedata import normalize
 
-from sqlalchemy import Select, func, or_, select, text
+from sqlalchemy import Select, func, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ads.models import (
@@ -10,11 +11,16 @@ from app.ads.models import (
     AdCategory,
     AdSource,
     AdStatus,
+    PaymentReceipt,
     PaymentStatus,
+    ReceiptStatus,
     SimulatedPayment,
 )
-from app.auth.models import Advertiser
 from app.locations.models import Department, Province
+
+SEARCH_SOURCE = "áéíóúüÁÉÍÓÚÜÑ"
+SEARCH_TARGET = "aeiouuaeiouuñ"
+SEARCH_TRANSLATION = str.maketrans(SEARCH_SOURCE, SEARCH_TARGET)
 
 
 @dataclass(frozen=True)
@@ -23,6 +29,8 @@ class PrivateAdRecord:
     department_name: str
     province_name: str
     as_of: datetime
+    payment_status: ReceiptStatus | None = None
+    payment_rejection_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -37,15 +45,6 @@ class PublicAdRecord:
     ad: Ad
     department_name: str
     province_name: str
-
-
-@dataclass(frozen=True)
-class AdminAdRecord:
-    ad: Ad
-    department_name: str
-    province_name: str
-    owner_id: uuid.UUID | None
-    owner_email: str | None
 
 
 class AdRepository:
@@ -68,11 +67,65 @@ class AdRepository:
             raise RuntimeError("PostgreSQL no devolvió un instante de referencia.")
         return value
 
-    def _private_query(self) -> Select[tuple[Ad, str, str, datetime]]:
+    async def has_pending_receipt(self, ad_id: uuid.UUID) -> bool:
+        return bool(
+            await self.session.scalar(
+                select(
+                    select(PaymentReceipt.id)
+                    .where(
+                        PaymentReceipt.ad_id == ad_id,
+                        PaymentReceipt.status == ReceiptStatus.PENDING,
+                    )
+                    .exists()
+                )
+            )
+        )
+
+    async def get_payment_receipt(
+        self, ad_id: uuid.UUID, advertiser_id: uuid.UUID
+    ) -> PaymentReceipt | None:
+        return await self.session.scalar(
+            select(PaymentReceipt)
+            .where(PaymentReceipt.ad_id == ad_id, PaymentReceipt.advertiser_id == advertiser_id)
+            .order_by(PaymentReceipt.created_at.desc(), PaymentReceipt.id.desc())
+            .limit(1)
+        )
+
+    async def get_payment_receipt_image(
+        self, ad_id: uuid.UUID, advertiser_id: uuid.UUID, receipt_id: uuid.UUID | None = None
+    ) -> bytes | None:
+        query = select(PaymentReceipt.image).where(
+            PaymentReceipt.ad_id == ad_id, PaymentReceipt.advertiser_id == advertiser_id
+        )
+        if receipt_id is not None:
+            query = query.where(PaymentReceipt.id == receipt_id)
+        return await self.session.scalar(
+            query.order_by(PaymentReceipt.created_at.desc(), PaymentReceipt.id.desc()).limit(1)
+        )
+
+    def _private_query(
+        self,
+    ) -> Select[tuple[Ad, str, str, datetime, ReceiptStatus | None, str | None]]:
+        latest_receipt = (
+            select(PaymentReceipt.status, PaymentReceipt.rejection_reason)
+            .where(PaymentReceipt.ad_id == Ad.id)
+            .order_by(PaymentReceipt.created_at.desc(), PaymentReceipt.id.desc())
+            .limit(1)
+            .correlate(Ad)
+            .lateral()
+        )
         return (
-            select(Ad, Department.name, Province.name, func.statement_timestamp())
+            select(
+                Ad,
+                Department.name,
+                Province.name,
+                func.statement_timestamp(),
+                latest_receipt.c.status,
+                latest_receipt.c.rejection_reason,
+            )
             .join(Department, Department.id == Ad.department_id)
             .join(Province, Province.id == Ad.province_id)
+            .outerjoin(latest_receipt, true())
         )
 
     async def list_for_owner(self, advertiser_id: uuid.UUID) -> list[Ad]:
@@ -108,15 +161,7 @@ class AdRepository:
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
-        records = [
-            PrivateAdRecord(
-                ad=row[0],
-                department_name=row[1],
-                province_name=row[2],
-                as_of=row[3],
-            )
-            for row in result.all()
-        ]
+        records = [PrivateAdRecord(*row) for row in result]
         return records, int(total or 0)
 
     async def get_for_owner(
@@ -134,12 +179,7 @@ class AdRepository:
         row = result.one_or_none()
         if row is None:
             return None
-        return PrivateAdRecord(
-            ad=row[0],
-            department_name=row[1],
-            province_name=row[2],
-            as_of=row[3],
-        )
+        return PrivateAdRecord(*row)
 
     async def expiration_summary(self, advertiser_id: uuid.UUID) -> ExpirationSummary:
         now = func.statement_timestamp()
@@ -180,12 +220,7 @@ class AdRepository:
                 Ad.owner_advertiser_id == advertiser_id,
             )
             .with_for_update(of=Ad)
-        )
-        return result.scalar_one_or_none()
-
-    async def get_for_update(self, ad_id: uuid.UUID) -> Ad | None:
-        result = await self.session.execute(
-            select(Ad).where(Ad.id == ad_id).with_for_update(of=Ad)
+            .execution_options(populate_existing=True)
         )
         return result.scalar_one_or_none()
 
@@ -262,6 +297,7 @@ class AdRepository:
     async def search_public(
         self,
         *,
+        query_text: str | None = None,
         department_id: uuid.UUID | None,
         province_id: uuid.UUID | None,
         category: AdCategory | None,
@@ -269,6 +305,21 @@ class AdRepository:
         page_size: int,
     ) -> tuple[list[PublicAdRecord], int]:
         conditions = []
+        if query_text:
+            normalized_query = normalize("NFC", query_text).translate(SEARCH_TRANSLATION).lower()
+            title = func.lower(
+                func.translate(func.normalize(Ad.title), SEARCH_SOURCE, SEARCH_TARGET)
+            )
+            description = func.lower(
+                func.translate(func.normalize(Ad.description), SEARCH_SOURCE, SEARCH_TARGET)
+            )
+            conditions.extend(
+                or_(
+                    title.contains(term, autoescape=True),
+                    description.contains(term, autoescape=True),
+                )
+                for term in dict.fromkeys(normalized_query.split())
+            )
         if department_id is not None:
             conditions.append(Ad.department_id == department_id)
         if province_id is not None:
@@ -320,84 +371,3 @@ class AdRepository:
             department_name=row[1],
             province_name=row[2],
         )
-
-    def _admin_query(self) -> Select[tuple[Ad, str, str, uuid.UUID | None, str | None]]:
-        return (
-            select(
-                Ad,
-                Department.name,
-                Province.name,
-                Advertiser.id,
-                Advertiser.email,
-            )
-            .join(Department, Department.id == Ad.department_id)
-            .join(Province, Province.id == Ad.province_id)
-            .outerjoin(Advertiser, Advertiser.id == Ad.owner_advertiser_id)
-        )
-
-    @staticmethod
-    def _admin_record(row: tuple[Ad, str, str, uuid.UUID | None, str | None]) -> AdminAdRecord:
-        return AdminAdRecord(
-            ad=row[0],
-            department_name=row[1],
-            province_name=row[2],
-            owner_id=row[3],
-            owner_email=row[4],
-        )
-
-    async def search_admin(
-        self,
-        *,
-        query_text: str | None,
-        ad_status: AdStatus | None,
-        source: AdSource | None,
-        category: AdCategory | None,
-        department_id: uuid.UUID | None,
-        province_id: uuid.UUID | None,
-        page: int,
-        page_size: int,
-    ) -> tuple[list[AdminAdRecord], int]:
-        conditions = []
-        if query_text:
-            escaped = (
-                query_text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            )
-            pattern = f"%{escaped}%"
-            conditions.append(
-                or_(
-                    Ad.title.ilike(pattern, escape="\\"),
-                    Ad.description.ilike(pattern, escape="\\"),
-                )
-            )
-        if ad_status is not None:
-            conditions.append(Ad.status == ad_status)
-        if source is not None:
-            conditions.append(Ad.source == source)
-        if category is not None:
-            conditions.append(Ad.category == category)
-        if department_id is not None:
-            conditions.append(Ad.department_id == department_id)
-        if province_id is not None:
-            conditions.append(Ad.province_id == province_id)
-
-        total = await self.session.scalar(
-            select(func.count()).select_from(Ad).where(*conditions)
-        )
-        result = await self.session.execute(
-            self._admin_query()
-            .where(*conditions)
-            .order_by(Ad.created_at.desc(), Ad.id.desc())
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        )
-        return (
-            [self._admin_record(row) for row in result.all()],
-            int(total or 0),
-        )
-
-    async def get_admin_record(self, ad_id: uuid.UUID) -> AdminAdRecord | None:
-        result = await self.session.execute(
-            self._admin_query().where(Ad.id == ad_id)
-        )
-        row = result.one_or_none()
-        return self._admin_record(row) if row is not None else None

@@ -113,7 +113,7 @@ async def search_records(
             status=AdStatus.DRAFT,
             category=AdCategory.LABORAL,
             title="Borrador coincidente en A1",
-            description="Este borrador coincide con filtros pero nunca debe ser público.",
+            description="Descripción de un borrador coincidente que nunca debe ser público.",
             department_id=department_a.id,
             province_id=province_a1.id,
             contact_name="Contacto privado",
@@ -182,6 +182,34 @@ async def test_public_search_combines_location_and_category_filters(
     assert body["items"][0]["category"] == "LABORAL"
 
 
+async def test_keywords_match_title_and_description_with_public_filters(
+    api_client: AsyncClient,
+    search_records: SearchRecords,
+) -> None:
+    response = await api_client.get(
+        "/api/v1/ads",
+        params={
+            "q": "   a1 DESCRIPCION  ",
+            "department_id": search_records.department_a.id,
+            "category": "LABORAL",
+            "page_size": 1,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["total_items"] == 1
+    assert [item["id"] for item in response.json()["items"]] == [
+        str(search_records.newest_demo_id)
+    ]
+
+    literal = await api_client.get("/api/v1/ads", params={"q": "%_"})
+    assert literal.status_code == 200
+    assert literal.json()["total_items"] == 0
+
+    blank = await api_client.get("/api/v1/ads", params={"q": " \t "})
+    assert blank.status_code == 200
+    assert blank.json()["total_items"] == 4
+
+
 async def test_public_search_supports_each_individual_filter(
     api_client: AsyncClient,
     search_records: SearchRecords,
@@ -240,6 +268,10 @@ async def test_public_search_rejects_malformed_filters(
         "/api/v1/ads",
         params={"category": "OTRA"},
     )
+    for query in ("a" * 121, "\x00"):
+        invalid_query = await api_client.get("/api/v1/ads", params={"q": query})
+        assert invalid_query.status_code == 422
+        assert "query.q" in invalid_query.json()["error"]["fields"]
 
     assert invalid_department.status_code == 422
     assert "query.department_id" in invalid_department.json()["error"]["fields"]

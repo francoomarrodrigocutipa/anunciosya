@@ -4,12 +4,14 @@ import {
 } from "../../components/ui/Icons";
 
 interface PaginationProps {
+  label?: string;
   page: number;
   totalPages: number;
   onPageChange: (page: number) => void;
 }
 
 export function Pagination({
+  label = "Paginación de anuncios",
   page,
   totalPages,
   onPageChange,
@@ -19,7 +21,7 @@ export function Pagination({
   }
   return (
     <nav
-      aria-label="Paginación de anuncios"
+      aria-label={label}
       className="mt-10 flex flex-wrap items-center justify-center gap-3"
     >
       <button

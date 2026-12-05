@@ -1,5 +1,5 @@
 import { apiRequest } from "../../lib/api/client";
-import type { Advertiser, Credentials } from "./types";
+import type { Advertiser, Credentials, GoogleAction } from "./types";
 
 export const authApi = {
   register(credentials: Credentials): Promise<Advertiser> {
@@ -22,5 +22,16 @@ export const authApi = {
 
   logout(): Promise<void> {
     return apiRequest<void>("/auth/logout", { method: "POST" });
+  },
+
+  googleStatus(signal: AbortSignal): Promise<{ enabled: boolean }> {
+    return apiRequest("/auth/google/status", { signal, cache: "no-store" });
+  },
+
+  startGoogle(action: GoogleAction): Promise<{ authorization_url: string }> {
+    return apiRequest("/auth/google/start", {
+      method: "POST",
+      body: JSON.stringify({ action }),
+    });
   },
 };

@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 
 import {
   ArrowRightIcon,
+  CalendarIcon,
+  CheckCircleIcon,
   ClipboardIcon,
   GlobeIcon,
   PlusIcon,
@@ -10,6 +12,12 @@ import {
 import { LoadingState } from "../../components/ui/LoadingState";
 import { advertiserAdsApi } from "./api";
 import type { ExpirationSummary } from "./types";
+
+const expirationCards = [
+  { field: "active", label: "Activos", hint: "Más de 3 días de vigencia", icon: CheckCircleIcon, tone: "bg-brand-100 text-brand-900" },
+  { field: "expiring_soon", label: "Próximos a vencer", hint: "3 días o menos", icon: CalendarIcon, tone: "bg-amber-100 text-amber-900" },
+  { field: "expired", label: "Vencidos", hint: "Conservados en tu cuenta", icon: ClipboardIcon, tone: "bg-slate-100 text-slate-800" },
+] as const;
 
 export function AdvertiserDashboardPage() {
   const [summary, setSummary] = useState<ExpirationSummary | null>(null);
@@ -32,33 +40,25 @@ export function AdvertiserDashboardPage() {
 
   return (
     <section aria-labelledby="dashboard-title">
-      <div className="relative overflow-hidden rounded-3xl bg-brand-700 px-6 py-8 text-white shadow-xl shadow-brand-950/15 sm:px-10 sm:py-10">
-        <div
-          aria-hidden="true"
-          className="absolute -top-20 -right-12 size-56 rounded-full bg-white/10 blur-2xl"
-        />
-        <div className="relative">
-          <p className="text-xs font-bold tracking-[0.16em] text-brand-100 uppercase">
+      <div className="ay-map-surface flex flex-wrap items-end justify-between gap-5 rounded-3xl px-5 py-7 text-white sm:px-8 sm:py-9">
+        <div>
+          <p className="text-xs font-bold tracking-[0.16em] text-citrus uppercase">
             Área privada
           </p>
           <h1
-            className="mt-3 text-3xl font-bold tracking-[-0.04em] sm:text-4xl"
+            className="mt-3 text-3xl leading-tight font-extrabold tracking-[-0.045em] sm:text-4xl"
             id="dashboard-title"
           >
             Panel del anunciante
           </h1>
-          <p className="mt-4 max-w-2xl leading-7 text-brand-100">
-            Prepara tus anuncios, publícalos para toda la comunidad y mantenlos
-            organizados desde tu cuenta.
+          <p className="mt-3 max-w-lg leading-relaxed text-brand-100">
+            Prepara tus borradores, consulta su revisión y controla la vigencia de tus publicaciones.
           </p>
-          <Link
-            className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-brand-700 shadow-sm hover:bg-brand-50 focus-visible:outline-none"
-            to="/anunciante/anuncios/nuevo"
-          >
-            <PlusIcon className="size-4" />
-            Crear anuncio
-          </Link>
         </div>
+        <Link className="ay-button-bright" to="/anunciante/anuncios/nuevo">
+          <PlusIcon className="size-4" />
+          Crear anuncio
+        </Link>
       </div>
 
       <section aria-labelledby="expiration-summary-title" className="mt-6">
@@ -82,44 +82,33 @@ export function AdvertiserDashboardPage() {
           </p>
         )}
         {summary && (
-          <dl className="mt-4 grid gap-4 sm:grid-cols-3">
-            <div className="ay-panel border-emerald-200 p-5">
-              <dt className="text-sm font-bold text-emerald-800">Activos</dt>
-              <dd className="mt-2 text-3xl font-extrabold text-slate-950">
-                {summary.active}
-              </dd>
-              <p className="mt-1 text-sm text-slate-600">
-                Más de 3 días de vigencia
-              </p>
-            </div>
-            <div className="ay-panel border-amber-200 p-5">
-              <dt className="text-sm font-bold text-amber-800">
-                Próximos a vencer
-              </dt>
-              <dd className="mt-2 text-3xl font-extrabold text-slate-950">
-                {summary.expiring_soon}
-              </dd>
-              <p className="mt-1 text-sm text-slate-600">3 días o menos</p>
-            </div>
-            <div className="ay-panel border-slate-300 p-5">
-              <dt className="text-sm font-bold text-slate-700">Vencidos</dt>
-              <dd className="mt-2 text-3xl font-extrabold text-slate-950">
-                {summary.expired}
-              </dd>
-              <p className="mt-1 text-sm text-slate-600">
-                Conservados en tu cuenta
-              </p>
-            </div>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+            {expirationCards.map(({ field, label, hint, icon: StatIcon, tone }) => (
+              <div className="ay-panel relative p-4 xl:p-5" key={field}>
+                <dt className="pr-11 text-sm font-bold text-ink-950">
+                  {label}
+                  <span className={`absolute top-4 right-4 grid size-9 place-items-center rounded-lg ${tone}`}>
+                    <StatIcon className="size-5" />
+                  </span>
+                </dt>
+                <dd className="mt-2 text-xs text-slate-600">
+                  <span className="mb-1 block text-3xl leading-none font-extrabold text-ink-950 tabular-nums">
+                    {summary[field]}
+                  </span>
+                  {hint}
+                </dd>
+              </div>
+            ))}
           </dl>
         )}
       </section>
 
       <div className="mt-6 grid gap-5 md:grid-cols-2">
         <Link
-          className="ay-panel group flex min-w-0 items-start gap-4 p-6 hover:border-brand-200 hover:shadow-md focus-visible:outline-none"
+          className="ay-panel group flex items-start gap-4 p-5 transition-shadow hover:border-brand-200 hover:shadow-md sm:p-6"
           to="/anunciante/anuncios"
         >
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+          <span className="ay-icon-tile">
             <ClipboardIcon className="size-5" />
           </span>
           <span className="min-w-0">
@@ -127,7 +116,7 @@ export function AdvertiserDashboardPage() {
               Ver mis anuncios
             </span>
             <span className="mt-1 block text-sm leading-6 text-slate-600">
-              Consulta todos tus anuncios y su información principal.
+              Consulta tus anuncios y actualiza sus importes.
             </span>
             <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-brand-700 group-hover:gap-2.5">
               Abrir listado
@@ -135,17 +124,16 @@ export function AdvertiserDashboardPage() {
             </span>
           </span>
         </Link>
-        <div className="ay-panel flex min-w-0 items-start gap-4 p-6">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+        <div className="ay-page-header flex items-start gap-4 p-5 sm:p-6">
+          <span className="ay-icon-tile">
             <GlobeIcon className="size-5" />
           </span>
           <div>
             <h2 className="text-lg font-bold text-slate-950">
-              Publicación bajo tu control
+              Revisión de publicaciones
             </h2>
             <p className="mt-1 text-sm leading-6 text-slate-600">
-              Guardar crea un borrador. Tú decides cuándo publicarlo mediante la
-              simulación claramente identificada.
+              Guarda tu borrador, envía el comprobante y consulta su estado en Mis anuncios.
             </p>
           </div>
         </div>

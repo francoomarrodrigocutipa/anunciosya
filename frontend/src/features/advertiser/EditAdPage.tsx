@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { ArrowLeftIcon } from "../../components/ui/Icons";
 import { LoadingState } from "../../components/ui/LoadingState";
@@ -13,6 +13,7 @@ function formValues(ad: PrivateAd): AdFormValues {
     title: ad.title,
     description: ad.description,
     category: ad.category,
+    price: ad.price ?? null,
     department_id: ad.department.id,
     province_id: ad.province.id,
     contact_name: ad.contact_name,
@@ -23,6 +24,7 @@ function formValues(ad: PrivateAd): AdFormValues {
 
 export function EditAdPage() {
   const { id } = useParams();
+  const { hash } = useLocation();
   const navigate = useNavigate();
   const [ad, setAd] = useState<PrivateAd | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -44,6 +46,10 @@ export function EditAdPage() {
       .get(id)
       .then((response) => {
         if (!active) {
+          return;
+        }
+        if (response.payment_in_review) {
+          setLoadError("El anuncio está en revisión y no se puede editar.");
           return;
         }
         if (!["DRAFT", "PUBLIC"].includes(response.status)) {
@@ -120,11 +126,11 @@ export function EditAdPage() {
 
   return (
     <section aria-labelledby="edit-ad-title" className="mx-auto min-w-0 max-w-4xl">
-      <Link className="ay-text-link text-sm" to="/anunciante/anuncios">
+      <Link className="ay-text-link min-h-10 text-sm" to="/anunciante/anuncios">
         <ArrowLeftIcon className="size-4" />
         Volver a mis anuncios
       </Link>
-      <div className="mt-6">
+      <header className="ay-page-header mt-3">
         <p className="ay-eyebrow">
           {ad.status === "DRAFT"
             ? "Borrador"
@@ -142,7 +148,7 @@ export function EditAdPage() {
               ? "Actualiza la información del historial. El anuncio seguirá vencido y no volverá a publicarse."
               : "Actualiza la información sin generar otro pago ni reiniciar la vigencia actual."}
         </p>
-      </div>
+      </header>
       {generalError && (
         <div className="ay-alert-error mt-6" role="alert">
           <p>{generalError}</p>
@@ -163,6 +169,7 @@ export function EditAdPage() {
       )}
       <AdForm
         error={error}
+        focusPrice={hash === "#price"}
         initialValues={formValues(ad)}
         isSubmitting={isSubmitting}
         onCancel={() => navigate("/anunciante/anuncios")}

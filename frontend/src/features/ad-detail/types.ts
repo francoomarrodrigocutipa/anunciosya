@@ -5,6 +5,7 @@ export interface PublicAdDetail {
   title: string;
   description: string;
   category: PublicAdCategory;
+  price: string | null;
   department: {
     id: string;
     name: string;

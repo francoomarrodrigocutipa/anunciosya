@@ -25,7 +25,7 @@ class ExpirationInfo:
 def expiration_for(ad: Ad, as_of: datetime) -> ExpirationInfo:
     if (
         ad.source != AdSource.ADVERTISER
-        or ad.status in {AdStatus.DRAFT, AdStatus.WITHDRAWN, AdStatus.RETIRED}
+        or ad.status != AdStatus.PUBLIC
         or ad.expires_at is None
     ):
         return ExpirationInfo(AdExpiryStatus.NOT_APPLICABLE, None)

@@ -17,7 +17,7 @@ from app.ads.models import (
 )
 from app.ads.repository import AdRepository
 from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER
-from app.auth.models import AccountRole, Advertiser
+from app.auth.models import Advertiser
 from app.locations.models import Department, Province
 from app.main import app
 
@@ -110,7 +110,7 @@ def update_payload(
     }
 
 
-async def test_retired_ad_remains_visible_only_to_owner_with_reason(
+async def test_withdrawn_ad_remains_visible_only_to_owner(
     api_client: AsyncClient,
     test_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
@@ -124,24 +124,14 @@ async def test_retired_ad_remains_visible_only_to_owner_with_reason(
     )
 
     async with test_session_factory() as session, session.begin():
-        administrator = Advertiser(
-            email="retirement-admin@example.com",
-            password_hash="controlled-test-hash",
-            role=AccountRole.ADMIN,
-        )
-        session.add(administrator)
-        await session.flush()
         ad = await session.get(Ad, created["id"])
         assert ad is not None
-        ad.status = AdStatus.RETIRED
-        ad.removal_reason = "El anuncio incumple las normas."
-        ad.retired_at = datetime.now(UTC)
-        ad.retired_by_administrator_id = administrator.id
+        ad.status = AdStatus.WITHDRAWN
+        ad.withdrawn_at = datetime.now(UTC)
 
     owner_detail = await api_client.get(f"/api/v1/advertiser/ads/{created['id']}")
     assert owner_detail.status_code == 200
-    assert owner_detail.json()["status"] == "RETIRED"
-    assert owner_detail.json()["removal_reason"] == "El anuncio incumple las normas."
+    assert owner_detail.json()["status"] == "WITHDRAWN"
 
     async with AsyncClient(
         transport=ASGITransport(app=app),
@@ -200,6 +190,35 @@ async def test_create_saves_owned_draft_and_normalizes_data(
     assert public_detail.status_code == 404
     assert public_search.status_code == 200
     assert public_search.json()["items"] == []
+
+
+async def test_owner_can_set_preserve_or_remove_optional_price(
+    api_client: AsyncClient,
+    test_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    department, province, _ = await add_locations(test_session_factory)
+    await authenticate(api_client, ACCOUNT_A)
+    headers = csrf_headers(api_client)
+    created = await api_client.post(
+        "/api/v1/advertiser/ads",
+        json={**ad_payload(department, province), "price": "500.50"},
+        headers=headers,
+    )
+    assert created.status_code == 201
+    ad = created.json()
+    assert ad["price"] == "500.50"
+
+    path = f"/api/v1/advertiser/ads/{ad['id']}"
+    preserved = await api_client.put(
+        path, json=update_payload(ad, department, province), headers=headers
+    )
+    assert preserved.status_code == 200
+    assert preserved.json()["price"] == "500.50"
+
+    payload = update_payload(preserved.json(), department, province)
+    removed = await api_client.put(path, json={**payload, "price": None}, headers=headers)
+    assert removed.status_code == 200
+    assert removed.json()["price"] is None
 
 
 async def test_invalid_location_reports_field_and_does_not_persist(
@@ -589,7 +608,7 @@ async def test_update_public_and_expired_ads_preserves_payment_and_expiration(
     assert payment_count == 0
 
 
-async def test_update_rejects_voluntary_and_administrative_withdrawals(
+async def test_update_rejects_withdrawn_ads(
     api_client: AsyncClient,
     test_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
@@ -603,36 +622,21 @@ async def test_update_rejects_voluntary_and_administrative_withdrawals(
     )
     payload = update_payload(draft, department, province)
 
-    for blocked_status in (AdStatus.WITHDRAWN, AdStatus.RETIRED):
-        async with test_session_factory() as session, session.begin():
-            ad = await session.get(Ad, draft["id"])
-            assert ad is not None
-            ad.status = blocked_status
-            if blocked_status == AdStatus.WITHDRAWN:
-                ad.withdrawn_at = datetime.now(UTC)
-            else:
-                ad.withdrawn_at = None
-                ad.removal_reason = "Retiro administrativo de prueba."
-                ad.retired_at = datetime.now(UTC)
-                ad.retired_by_administrator_id = ad.owner_advertiser_id
-            ad.updated_at = datetime.now(UTC)
-            await session.flush()
-            payload["expected_updated_at"] = ad.updated_at.isoformat()
+    async with test_session_factory() as session, session.begin():
+        ad = await session.get(Ad, draft["id"])
+        assert ad is not None
+        ad.status = AdStatus.WITHDRAWN
+        ad.withdrawn_at = datetime.now(UTC)
+        ad.updated_at = ad.withdrawn_at
+        payload["expected_updated_at"] = ad.updated_at.isoformat()
 
-        response = await api_client.put(
-            f"/api/v1/advertiser/ads/{draft['id']}",
-            json=payload,
-            headers=csrf_headers(api_client),
-        )
-        assert response.status_code == 409
-        assert response.json()["error"]["code"] == "ad_not_editable"
-
-        if blocked_status == AdStatus.WITHDRAWN:
-            async with test_session_factory() as session, session.begin():
-                ad = await session.get(Ad, draft["id"])
-                assert ad is not None
-                ad.status = AdStatus.DRAFT
-                ad.withdrawn_at = None
+    response = await api_client.put(
+        f"/api/v1/advertiser/ads/{draft['id']}",
+        json=payload,
+        headers=csrf_headers(api_client),
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "ad_not_editable"
 
 
 async def test_update_requires_session_and_csrf(
@@ -1055,8 +1059,6 @@ async def test_owner_withdraws_active_ad_without_changing_payment_or_expiration(
     assert body["published_at"] == published_at.isoformat().replace("+00:00", "Z")
     assert body["expires_at"] == expires_at.isoformat().replace("+00:00", "Z")
     assert body["expiry_status"] == "NOT_APPLICABLE"
-    assert body["removal_reason"] is None
-    assert body["retired_at"] is None
 
     private_detail = await api_client.get(
         f"/api/v1/advertiser/ads/{draft['id']}"

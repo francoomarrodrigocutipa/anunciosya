@@ -1,3 +1,5 @@
+import { LocationIcon } from "../../components/ui/Icons";
+import { provinceLabel } from "../locations/provinceLabel";
 import type { LocationOption, ProvinceOption } from "./types";
 
 interface LocationSelectProps {
@@ -32,14 +34,12 @@ export function LocationSelect({
   return (
     <fieldset className="ay-panel grid gap-5 p-5 sm:grid-cols-2 sm:p-7">
       <legend className="sr-only">Ubicación</legend>
-      <div className="border-b border-slate-200 pb-5 sm:col-span-2">
-        <p className="text-xs font-bold tracking-[0.14em] text-brand-700 uppercase">
-          Paso 2
-        </p>
-        <h2 className="mt-1 text-lg font-bold text-slate-950">Ubicación</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Indica dónde se encuentra la oportunidad.
-        </p>
+      <div className="ay-section-heading sm:col-span-2">
+        <span className="ay-icon-tile"><LocationIcon className="size-5" /></span>
+        <div>
+          <h2 className="text-xl font-extrabold tracking-tight text-ink-950">Ubicación</h2>
+          <p className="mt-1 text-sm text-slate-600">Indica dónde se encuentra la oportunidad.</p>
+        </div>
       </div>
       <div className="min-w-0">
         <label className="ay-label" htmlFor="department_id">
@@ -94,7 +94,7 @@ export function LocationSelect({
           </option>
           {provinces.map((province) => (
             <option key={province.id} value={province.id}>
-              {province.name}
+              {provinceLabel(province)}
             </option>
           ))}
         </select>

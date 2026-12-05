@@ -8,6 +8,7 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "e2e-environment.ps1")
 $backendRoot = Set-AnunciosYaE2eEnvironment
 $env:ANUNCIOSYA_CORS_ORIGINS = "[`"$FrontendOrigin`"]"
+$env:ANUNCIOSYA_PAYMENT_REVIEWER_IDS = '["73f3989d-dc2c-4ca8-839d-dcdbd0f5e411"]'
 
 Push-Location $backendRoot
 try {
