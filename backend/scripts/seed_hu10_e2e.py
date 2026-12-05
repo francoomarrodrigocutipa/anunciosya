@@ -6,6 +6,9 @@ from sqlalchemy.engine import make_url
 
 from app.ads.models import Ad, AdCategory, AdSource, AdStatus
 from app.auth.models import Advertiser
+from app.auth.profile_schemas import AdvertiserProfileUpdate
+from app.auth.profile_service import AdvertiserProfileService
+from app.auth.repository import AdvertiserRepository
 from app.auth.security import hash_password
 from app.core.config import get_settings
 from app.database.session import SessionFactory
@@ -37,11 +40,16 @@ async def upsert_advertiser() -> Advertiser:
                 password_hash=hash_password(E2E_PASSWORD),
             )
             session.add(advertiser)
-        advertiser.profile_name = "Negocio E2E inicial"
-        advertiser.profile_phone = "+51966123456"
-        advertiser.profile_contact_email = "perfil-hu10@example.com"
         await session.flush()
-        return advertiser
+        return await AdvertiserProfileService(AdvertiserRepository(session)).update(
+            advertiser.id,
+            AdvertiserProfileUpdate(
+                profile_name="Negocio E2E inicial",
+                profile_phone="+51966123456",
+                profile_contact_email="perfil-hu10@example.com",
+                expected_updated_at=advertiser.updated_at,
+            ),
+        )
 
 
 async def upsert_ad(advertiser_id: uuid.UUID) -> None:

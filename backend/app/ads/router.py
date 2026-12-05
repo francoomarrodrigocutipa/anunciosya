@@ -31,13 +31,18 @@ from app.ads.service import (
     PaymentNotFoundError,
     PrivateAdNotFoundError,
 )
-from app.auth.dependencies import AuthDependency, CsrfDependency
+from app.auth.dependencies import AdvertiserDependency, AppSettings, CsrfDependency
 from app.core.errors import error_body
 from app.database.session import get_session
 from app.locations.repository import LocationRepository
 
 router = APIRouter(prefix="/advertiser/ads", tags=["advertiser-ads"])
 DatabaseSession = Annotated[AsyncSession, Depends(get_session)]
+
+
+def require_test_payment_simulation(settings: AppSettings) -> None:
+    if not settings.payment_simulation_enabled:
+        raise HTTPException(status_code=404, detail="Simulación no disponible.")
 
 
 def service_for(session: AsyncSession) -> AdvertiserAdService:
@@ -113,7 +118,7 @@ async def payment_error_response(
 )
 async def create_ad(
     payload: AdCreateRequest,
-    auth: AuthDependency,
+    auth: AdvertiserDependency,
     _csrf: CsrfDependency,
     session: DatabaseSession,
 ) -> PrivateAdResponse | JSONResponse:
@@ -137,7 +142,7 @@ async def create_ad(
 async def update_ad(
     ad_id: uuid.UUID,
     payload: AdUpdateRequest,
-    auth: AuthDependency,
+    auth: AdvertiserDependency,
     _csrf: CsrfDependency,
     session: DatabaseSession,
 ) -> PrivateAdResponse | JSONResponse:
@@ -192,7 +197,7 @@ async def update_ad(
 )
 async def delete_ad(
     ad_id: uuid.UUID,
-    auth: AuthDependency,
+    auth: AdvertiserDependency,
     _csrf: CsrfDependency,
     session: DatabaseSession,
 ) -> Response:
@@ -229,7 +234,7 @@ async def delete_ad(
 )
 async def withdraw_ad(
     ad_id: uuid.UUID,
-    auth: AuthDependency,
+    auth: AdvertiserDependency,
     _csrf: CsrfDependency,
     session: DatabaseSession,
 ) -> PrivateAdResponse | JSONResponse:
@@ -256,7 +261,7 @@ async def withdraw_ad(
 
 @router.get("", response_model=PrivateAdListResponse)
 async def list_ads(
-    auth: AuthDependency,
+    auth: AdvertiserDependency,
     session: DatabaseSession,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=20)] = 20,
@@ -281,7 +286,7 @@ async def list_ads(
     responses={401: {"description": "Sesión ausente, expirada o revocada."}},
 )
 async def get_expiration_summary(
-    auth: AuthDependency,
+    auth: AdvertiserDependency,
     session: DatabaseSession,
 ) -> ExpirationSummaryResponse:
     result = await service_for(session).expiration_summary(auth.advertiser.id)
@@ -295,7 +300,7 @@ async def get_expiration_summary(
 @router.get("/{ad_id}", response_model=PrivateAdResponse)
 async def get_ad(
     ad_id: uuid.UUID,
-    auth: AuthDependency,
+    auth: AdvertiserDependency,
     session: DatabaseSession,
 ) -> PrivateAdResponse:
     try:
@@ -313,6 +318,7 @@ async def get_ad(
 
 @router.post(
     "/{ad_id}/payment-simulations",
+    dependencies=[Depends(require_test_payment_simulation)],
     response_model=PaymentSimulationResponse,
     status_code=status.HTTP_201_CREATED,
     responses={
@@ -326,7 +332,7 @@ async def get_ad(
 )
 async def begin_payment_simulation(
     ad_id: uuid.UUID,
-    auth: AuthDependency,
+    auth: AdvertiserDependency,
     _csrf: CsrfDependency,
     session: DatabaseSession,
 ) -> PaymentSimulationResponse | JSONResponse:
@@ -358,6 +364,7 @@ async def begin_payment_simulation(
 
 @router.post(
     "/{ad_id}/payment-simulations/{payment_id}/confirm",
+    dependencies=[Depends(require_test_payment_simulation)],
     response_model=ActivationResponse,
     responses={
         401: {"description": "Autenticación requerida"},
@@ -370,7 +377,7 @@ async def begin_payment_simulation(
 async def confirm_payment_simulation(
     ad_id: uuid.UUID,
     payment_id: uuid.UUID,
-    auth: AuthDependency,
+    auth: AdvertiserDependency,
     _csrf: CsrfDependency,
     session: DatabaseSession,
 ) -> ActivationResponse | JSONResponse:
@@ -403,6 +410,7 @@ async def confirm_payment_simulation(
 
 @router.post(
     "/{ad_id}/payment-simulations/{payment_id}/cancel",
+    dependencies=[Depends(require_test_payment_simulation)],
     response_model=PaymentSimulationResponse,
     responses={
         401: {"description": "Autenticación requerida"},
@@ -415,7 +423,7 @@ async def confirm_payment_simulation(
 async def cancel_payment_simulation(
     ad_id: uuid.UUID,
     payment_id: uuid.UUID,
-    auth: AuthDependency,
+    auth: AdvertiserDependency,
     _csrf: CsrfDependency,
     session: DatabaseSession,
 ) -> PaymentSimulationResponse | JSONResponse:

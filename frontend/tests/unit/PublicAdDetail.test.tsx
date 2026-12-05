@@ -27,8 +27,8 @@ const summary = {
 const detail = {
   ...summary,
   description:
-    "Descripción completa de una oportunidad laboral pública de demostración.",
-  contact_name: "Contacto de demostración",
+    "Descripción completa de una oportunidad laboral publicada en el catálogo.",
+  contact_name: "Contacto del anuncio",
   contact_phone: "+51999123456",
   contact_email: "contacto@example.com",
   updated_at: "2026-11-17T12:00:00Z",
@@ -91,7 +91,7 @@ describe("detalle público de anuncio", () => {
   it("abre desde resultados y vuelve conservando filtros y página", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", detailFetch());
-    const search = `department_id=${department.id}&category=LABORAL&page=2`;
+    const search = `q=empleo&department_id=${department.id}&category=LABORAL&page=2`;
     window.history.replaceState({}, "", `/anuncios?${search}`);
 
     render(<App />);
@@ -111,13 +111,16 @@ describe("detalle público de anuncio", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(detail.contact_name)).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: `Llamar al ${detail.contact_phone}` }),
-    ).toHaveAttribute("href", `tel:${detail.contact_phone}`);
+      screen.getByRole("link", { name: `${detail.contact_phone} Abrir WhatsApp` }),
+    ).toHaveAttribute(
+      "href",
+      "https://wa.me/51999123456",
+    );
+    expect(screen.queryByRole("link", { name: /Llamar/ })).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", {
-        name: `Enviar correo a ${detail.contact_email}`,
-      }),
+      screen.getByRole("link", { name: "Enviar correo" }),
     ).toHaveAttribute("href", `mailto:${detail.contact_email}`);
+    expect(screen.queryByText(detail.contact_email)).not.toBeInTheDocument();
 
     await user.click(
       screen.getByRole("link", { name: "Volver a resultados" }),
@@ -145,11 +148,12 @@ describe("detalle público de anuncio", () => {
       await screen.findByRole("heading", { name: summary.title }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Enviar correo a contacto@example.com" }),
+      screen.getByRole("link", { name: "Enviar correo" }),
     ).toHaveAttribute("href", "mailto:contacto@example.com");
     expect(
       screen.queryByRole("link", { name: /Llamar/ }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /WhatsApp/ })).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Volver a resultados" }),
     ).toHaveAttribute("href", "/anuncios");
@@ -161,6 +165,25 @@ describe("detalle público de anuncio", () => {
 
     await user.click(screen.getByRole("link", { name: "Volver a resultados" }));
     expect(window.location.pathname).toBe("/anuncios");
+  });
+
+  it.each([
+    ["999-123-456", "https://wa.me/51999123456"],
+    ["+51 000 00 0025", null],
+    ["1234567", null],
+  ])("solo ofrece WhatsApp si se puede interpretar el número %s", async (phone, href) => {
+    vi.stubGlobal("fetch", detailFetch({ ...detail, contact_phone: phone }));
+    render(<App />);
+
+    const number = await screen.findByText(phone);
+    const link = screen.queryByRole("link", { name: /Abrir WhatsApp/ });
+    if (href) {
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toContainElement(number);
+    } else {
+      expect(link).toBeNull();
+      expect(number.closest("a")).toBeNull();
+    }
   });
 
   it.each([

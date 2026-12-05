@@ -1,15 +1,18 @@
-import { apiRequest } from "../../lib/api/client";
+import { apiRequest, apiUrl } from "../../lib/api/client";
 import type {
-  ActivationResult,
   CreateAdInput,
   ExpirationSummary,
   LocationOption,
-  PaymentSimulation,
   PrivateAd,
   PrivateAdList,
   ProvinceOption,
+  ReceiptPayment,
   UpdateAdInput,
 } from "./types";
+
+function receiptPath(adId: string): string {
+  return `/advertiser/ads/${adId}/payment-receipt`;
+}
 
 export const advertiserAdsApi = {
   expirationSummary(): Promise<ExpirationSummary> {
@@ -51,32 +54,24 @@ export const advertiserAdsApi = {
     });
   },
 
-  beginPaymentSimulation(adId: string): Promise<PaymentSimulation> {
-    return apiRequest<PaymentSimulation>(
-      `/advertiser/ads/${adId}/payment-simulations`,
-      { method: "POST" },
-    );
+  receiptPayment(adId: string): Promise<ReceiptPayment> {
+    return apiRequest<ReceiptPayment>(receiptPath(adId));
   },
 
-  confirmPaymentSimulation(
+  submitReceipt(
     adId: string,
-    paymentId: string,
-  ): Promise<ActivationResult> {
-    return apiRequest<ActivationResult>(
-      `/advertiser/ads/${adId}/payment-simulations/${paymentId}/confirm`,
-      { method: "POST" },
-    );
+    payload: { expected_updated_at: string; operation_reference: string; image_base64: string },
+  ): Promise<ReceiptPayment> {
+    return apiRequest<ReceiptPayment>(receiptPath(adId), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 
-  cancelPaymentSimulation(
-    adId: string,
-    paymentId: string,
-  ): Promise<PaymentSimulation> {
-    return apiRequest<PaymentSimulation>(
-      `/advertiser/ads/${adId}/payment-simulations/${paymentId}/cancel`,
-      { method: "POST" },
-    );
+  receiptImageUrl(adId: string, receiptId: string): string {
+    return apiUrl(`${receiptPath(adId)}/image?receipt_id=${encodeURIComponent(receiptId)}`);
   },
+
 };
 
 export const locationsApi = {

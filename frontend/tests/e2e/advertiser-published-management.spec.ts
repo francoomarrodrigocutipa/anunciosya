@@ -73,7 +73,7 @@ test("edita publicaciones y permite retiro voluntario sin republicación", async
     .getByRole("button", { name: "Retirar publicación" })
     .click();
   await expect(
-    editedCard.getByText("Retirado por ti", { exact: true }),
+    editedCard.getByText("Retirado", { exact: true }),
   ).toBeVisible();
   await expect(
     editedCard.getByText(/Permanece en tu historial y no se muestra/i),

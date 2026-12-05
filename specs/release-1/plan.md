@@ -1,12 +1,18 @@
 # Plan de implementación — Release 1
 
 **Fecha**: 2026-11-17  
-**Alcance**: Iteraciones 1 y 2; HU-01, HU-02, HU-03 y HU-06  
-**Especificaciones**:
-[01-roles-autenticacion](01-roles-autenticacion/spec.md),
-[02-publicacion](02-publicacion/spec.md),
-[03-busqueda](03-busqueda/spec.md),
-[04-detalles-contacto](04-detalles-contacto/spec.md)
+**Alcance**: cuatro historias, distribuidas en las iteraciones 1 y 2 del backlog original.
+
+| Iteración | Historias de usuario |
+| --- | --- |
+| 1 | [HU-01 — Roles y autenticación](hu-01-roles-autenticacion/spec.md), [HU-02 — Creación de anuncios](hu-02-publicacion/spec.md) |
+| 2 | [HU-03 — Búsqueda pública](hu-03-busqueda/spec.md), [HU-06 — Detalles y contacto](hu-06-detalles-contacto/spec.md) |
+
+La asignación de cada historia conserva su release e iteración originales. El plan
+describe la implementación de Release 1: aunque la tabla original de HU-02 indicaba
+guardar como borrador, esa versión implementó la publicación inmediata. El
+[flujo actual de HU-02.1](../release-2/backlog/spec.md#hu-021--creación-por-pantallas-y-guardado-manual-del-anuncio)
+guarda el anuncio como borrador privado.
 
 ## Resumen
 
@@ -102,10 +108,11 @@ backend/
 
 specs/release-1/
 ├── plan.md
-├── 01-roles-autenticacion/
-├── 02-publicacion/
-├── 03-busqueda/
-└── 04-detalles-contacto/
+├── tasks.md
+├── hu-01-roles-autenticacion/
+├── hu-02-publicacion/
+├── hu-03-busqueda/
+└── hu-06-detalles-contacto/
 ```
 
 ## Modelo de datos y relaciones

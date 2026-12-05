@@ -7,11 +7,12 @@ from app.ads.models import Ad  # noqa: F401
 from app.auth.models import Advertiser, Session  # noqa: F401
 from app.core.config import get_settings
 from app.database.base import Base
+from app.database.urls import migration_database_url
 from app.locations.models import Department, Province  # noqa: F401
 
 config = context.config
 migration_url = config.get_main_option("sqlalchemy.url") or get_settings().database_url
-migration_url = migration_url.replace("postgresql+asyncpg://", "postgresql+psycopg://")
+migration_url = migration_database_url(migration_url)
 config.set_main_option("sqlalchemy.url", migration_url.replace("%", "%%"))
 
 if config.config_file_name is not None:

@@ -16,8 +16,6 @@ import { WithdrawAdDialog } from "./WithdrawAdDialog";
 
 interface MyAdsLocationState {
   createdDraft?: boolean;
-  published?: boolean;
-  paymentCancelled?: boolean;
   updated?: boolean;
 }
 
@@ -214,17 +212,16 @@ export function MyAdsPage() {
 
   return (
     <section aria-labelledby="my-ads-title" className="min-w-0">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <header className="ay-page-header flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="ay-eyebrow">
-            Área privada
+            Gestión de publicaciones
           </p>
           <h1 className="ay-heading mt-2" id="my-ads-title">
             Mis anuncios
           </h1>
           <p className="mt-3 max-w-xl text-slate-600">
-            Revisa tus borradores, días de vigencia, anuncios vencidos y retiros
-            administrativos.
+            Revisa tus borradores, días de vigencia y anuncios vencidos o retirados.
           </p>
         </div>
         <Link
@@ -234,24 +231,12 @@ export function MyAdsPage() {
           <PlusIcon className="size-4" />
           Crear anuncio
         </Link>
-      </div>
+      </header>
 
       {state.createdDraft && (
         <div className="ay-alert-success mt-6 flex items-center gap-3" role="status">
           <CheckCircleIcon className="size-5 shrink-0 text-emerald-700" />
           <span>El anuncio se guardó como borrador.</span>
-        </div>
-      )}
-      {state.published && (
-        <div className="ay-alert-success mt-6 flex items-center gap-3" role="status">
-          <CheckCircleIcon className="size-5 shrink-0 text-emerald-700" />
-          <span>El anuncio se publicó correctamente.</span>
-        </div>
-      )}
-      {state.paymentCancelled && (
-        <div className="ay-alert-success mt-6 flex items-center gap-3" role="status">
-          <CheckCircleIcon className="size-5 shrink-0 text-emerald-700" />
-          <span>La simulación se canceló. El anuncio continúa como borrador.</span>
         </div>
       )}
       {state.updated && (
@@ -296,7 +281,7 @@ export function MyAdsPage() {
       ) : null}
       {result && result.items.length === 0 && (
         <div className="ay-panel mt-8 px-6 py-12 text-center">
-          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-slate-100 text-slate-500">
+          <span className="ay-icon-tile mx-auto size-14">
             <ClipboardIcon className="size-6" />
           </span>
           <h2 className="mt-5 text-xl font-bold">Todavía no has creado anuncios.</h2>

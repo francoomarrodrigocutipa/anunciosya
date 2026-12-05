@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -43,8 +43,6 @@ const publishedAd = {
   remaining_days: 4,
   expiry_status: "ACTIVE",
   withdrawn_at: null,
-  removal_reason: null,
-  retired_at: null,
 };
 const draftAd = {
   ...publishedAd,
@@ -56,14 +54,13 @@ const draftAd = {
   remaining_days: null,
   expiry_status: "NOT_APPLICABLE",
 };
-const retiredAd = {
-  ...publishedAd,
-  id: "c13bd01a-ce84-405e-9ee9-a621fa30db46",
-  status: "RETIRED",
-  title: "Anuncio retirado por administración",
-  removal_reason: "El contenido incumple las normas de publicación.",
-  retired_at: "2026-11-27T12:00:00Z",
-  expiry_status: "NOT_APPLICABLE",
+const adContacts = {
+  profile_name: "Equipo técnico",
+  updated_at: draftAd.updated_at,
+  items: [
+    { id: "phone", phone: "+51999123456", email: null },
+    { id: "email", phone: null, email: "ventas@example.com" },
+  ],
 };
 const expiringSoonAd = {
   ...publishedAd,
@@ -88,15 +85,10 @@ const withdrawnAd = {
   remaining_days: null,
   withdrawn_at: "2026-11-28T15:30:00Z",
 };
-const pendingPayment = {
-  id: "e83554c9-68e4-48db-9f36-4fa0cab08888",
-  ad_id: draftAd.id,
+const receiptPayment = {
   amount: 5,
   currency: "PEN",
-  status: "PENDING",
-  created_at: "2026-11-27T12:00:00Z",
-  decided_at: null,
-  demonstration_notice: "Demostración: no se realizará ningún cobro real.",
+  receipt: null,
   ad: {
     id: draftAd.id,
     title: draftAd.title,
@@ -179,7 +171,7 @@ describe("gestión privada de anuncios", () => {
     expect(draftArticle).not.toBeNull();
     expect(publicArticle).not.toBeNull();
     expect(
-      within(draftArticle as HTMLElement).getByRole("link", { name: "Publicar" }),
+      within(draftArticle as HTMLElement).getByRole("link", { name: "Enviar comprobante" }),
     ).toHaveAttribute("href", `/anunciante/anuncios/${draftAd.id}/activar`);
     expect(
       within(draftArticle as HTMLElement).getByRole("link", { name: "Editar" }),
@@ -191,7 +183,7 @@ describe("gestión privada de anuncios", () => {
     ).toBeInTheDocument();
     expect(
       within(publicArticle as HTMLElement).queryByRole("link", {
-        name: "Publicar",
+        name: "Enviar comprobante",
       }),
     ).not.toBeInTheDocument();
     expect(
@@ -209,21 +201,21 @@ describe("gestión privada de anuncios", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("muestra estado y motivo de retiro sin acciones incompatibles", async () => {
-    vi.stubGlobal("fetch", privateFetch([retiredAd]));
+  it("muestra el estado y la fecha de retiro sin acciones incompatibles", async () => {
+    vi.stubGlobal("fetch", privateFetch([withdrawnAd]));
 
     render(<App />);
 
-    const article = (await screen.findByText(retiredAd.title)).closest("article");
+    const article = (await screen.findByText(withdrawnAd.title)).closest("article");
     expect(article).not.toBeNull();
     expect(
-      within(article as HTMLElement).getByText("Retirado por administración"),
+      within(article as HTMLElement).getByText("Retirado", { exact: true }),
     ).toBeInTheDocument();
     expect(
-      within(article as HTMLElement).getByText(retiredAd.removal_reason),
+      within(article as HTMLElement).getByText(/Retirado el/),
     ).toBeInTheDocument();
     expect(
-      within(article as HTMLElement).queryByRole("link", { name: "Publicar" }),
+      within(article as HTMLElement).queryByRole("link", { name: "Enviar comprobante" }),
     ).not.toBeInTheDocument();
     expect(
       within(article as HTMLElement).queryByRole("link", { name: "Editar" }),
@@ -326,7 +318,7 @@ describe("gestión privada de anuncios", () => {
       .getByText(withdrawnAd.title)
       .closest("article");
     expect(
-      within(withdrawnArticle as HTMLElement).getByText("Retirado por ti"),
+      within(withdrawnArticle as HTMLElement).getByText("Retirado", { exact: true }),
     ).toBeInTheDocument();
     expect(
       within(withdrawnArticle as HTMLElement).getByText(
@@ -1096,52 +1088,29 @@ describe("gestión privada de anuncios", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("muestra la simulación y publica al confirmar sin enviar datos financieros", async () => {
+  it("envía el comprobante y muestra el estado en revisión", async () => {
     const user = userEvent.setup();
-    const nowPublic = {
-      ...draftAd,
-      status: "PUBLIC",
-      published_at: "2026-11-27T12:01:00Z",
-      updated_at: "2026-11-27T12:01:00Z",
-    };
     const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.endsWith("/auth/me")) {
           return jsonResponse(advertiser);
         }
-        if (
-          url.endsWith(
-            `/advertiser/ads/${draftAd.id}/payment-simulations`,
-          ) &&
-          init?.method === "POST"
-        ) {
-          return jsonResponse(pendingPayment, 201);
-        }
-        if (
-          url.endsWith(
-            `/advertiser/ads/${draftAd.id}/payment-simulations/` +
-              `${pendingPayment.id}/confirm`,
-          ) &&
-          init?.method === "POST"
-        ) {
-          return jsonResponse({
-            payment: {
-              ...pendingPayment,
-              status: "CONFIRMED",
-              decided_at: nowPublic.published_at,
-            },
-            ad: nowPublic,
-          });
-        }
-        if (url.endsWith("/advertiser/ads") && !init?.method) {
-          return jsonResponse({
-            items: [nowPublic],
-            page: 1,
-            page_size: 20,
-            total_items: 1,
-            total_pages: 1,
-          });
+        if (url.endsWith(`/advertiser/ads/${draftAd.id}/payment-receipt`)) {
+          if (init?.method === "POST") {
+            return jsonResponse({
+              ...receiptPayment,
+              receipt: {
+                id: "e83554c9-68e4-48db-9f36-4fa0cab08888",
+                operation_reference: "000123",
+                created_at: "2026-11-27T12:01:00Z",
+                status: "PENDING",
+                decided_at: null,
+                rejection_reason: null,
+              },
+            }, 201);
+          }
+          return jsonResponse(receiptPayment);
         }
         throw new Error(`Solicitud no simulada: ${url}`);
       },
@@ -1156,97 +1125,31 @@ describe("gestión privada de anuncios", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Pago simulado" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Simulación sin cobro real")).toBeInTheDocument();
-    expect(
-      screen.getByText("Demostración: no se realizará ningún cobro real."),
+      await screen.findByRole("heading", { name: "Comprobante de pago" }),
     ).toBeInTheDocument();
     expect(screen.getByText("S/ 5.00")).toBeInTheDocument();
     expect(screen.getByText(draftAd.title)).toBeInTheDocument();
 
-    await user.click(
-      screen.getByRole("button", {
-        name: "Confirmar simulación y publicar",
-      }),
+    await user.type(screen.getByLabelText("Número de operación"), "000123");
+    await user.upload(
+      screen.getByLabelText("Imagen del comprobante"),
+      new File(["imagen"], "comprobante.png", { type: "image/png" }),
     );
+    fireEvent.submit(screen.getByRole<HTMLButtonElement>("button", { name: "Enviar comprobante" }).form!);
 
     expect(
-      await screen.findByText("El anuncio se publicó correctamente."),
+      await screen.findByRole("heading", { name: "En revisión" }),
     ).toBeInTheDocument();
-    const article = (await screen.findByText(draftAd.title)).closest("article");
-    expect(within(article as HTMLElement).getByText("Público")).toBeInTheDocument();
-    const paymentCalls = fetchMock.mock.calls.filter(([, init]) => {
-      return init?.method === "POST";
+    expect(screen.getByText("000123")).toBeInTheDocument();
+    const [submission] = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(submission[1]?.body))).toEqual({
+      expected_updated_at: draftAd.updated_at,
+      operation_reference: "000123",
+      image_base64: "aW1hZ2Vu",
     });
-    expect(paymentCalls).toHaveLength(2);
-    expect(paymentCalls.every(([, init]) => init?.body === undefined)).toBe(true);
   });
 
-  it("cancela la simulación y conserva el anuncio como borrador", async () => {
-    const user = userEvent.setup();
-    const fetchMock = vi.fn(
-      async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url.endsWith("/auth/me")) {
-          return jsonResponse(advertiser);
-        }
-        if (
-          url.endsWith(
-            `/advertiser/ads/${draftAd.id}/payment-simulations`,
-          ) &&
-          init?.method === "POST"
-        ) {
-          return jsonResponse(pendingPayment, 201);
-        }
-        if (
-          url.endsWith(
-            `/advertiser/ads/${draftAd.id}/payment-simulations/` +
-              `${pendingPayment.id}/cancel`,
-          ) &&
-          init?.method === "POST"
-        ) {
-          return jsonResponse({
-            ...pendingPayment,
-            status: "CANCELLED",
-            decided_at: "2026-11-27T12:02:00Z",
-          });
-        }
-        if (url.endsWith("/advertiser/ads") && !init?.method) {
-          return jsonResponse({
-            items: [draftAd],
-            page: 1,
-            page_size: 20,
-            total_items: 1,
-            total_pages: 1,
-          });
-        }
-        throw new Error(`Solicitud no simulada: ${url}`);
-      },
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    window.history.replaceState(
-      {},
-      "",
-      `/anunciante/anuncios/${draftAd.id}/activar`,
-    );
-
-    render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Cancelar" }));
-
-    expect(
-      await screen.findByText(
-        "La simulación se canceló. El anuncio continúa como borrador.",
-      ),
-    ).toBeInTheDocument();
-    const article = (await screen.findByText(draftAd.title)).closest("article");
-    expect(within(article as HTMLElement).getByText("Borrador")).toBeInTheDocument();
-    expect(
-      within(article as HTMLElement).getByRole("link", { name: "Publicar" }),
-    ).toBeInTheDocument();
-  });
-
-  it("no muestra éxito cuando la confirmación simulada falla", async () => {
+  it("conserva el formulario cuando falla el envío del comprobante", async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
@@ -1255,25 +1158,14 @@ describe("gestión privada de anuncios", () => {
         if (url.endsWith("/auth/me")) {
           return jsonResponse(advertiser);
         }
-        if (
-          url.endsWith(
-            `/advertiser/ads/${draftAd.id}/payment-simulations`,
-          ) &&
-          init?.method === "POST"
-        ) {
-          return jsonResponse(pendingPayment, 201);
-        }
-        if (url.endsWith("/confirm") && init?.method === "POST") {
-          return jsonResponse(
-            {
-              error: {
-                code: "payment_conflict",
-                message:
-                  "El anuncio cambió. Revisa su versión actual antes de publicarlo.",
-              },
-            },
-            409,
-          );
+        if (url.endsWith(`/advertiser/ads/${draftAd.id}/payment-receipt`)) {
+          if (init?.method === "POST") {
+            return jsonResponse(
+              { error: { code: "http_error", message: "El anuncio cambió. Recarga antes de enviar." } },
+              409,
+            );
+          }
+          return jsonResponse(receiptPayment);
         }
         throw new Error(`Solicitud no simulada: ${url}`);
       }),
@@ -1285,25 +1177,22 @@ describe("gestión privada de anuncios", () => {
     );
 
     render(<App />);
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Confirmar simulación y publicar",
-      }),
+    const reference = await screen.findByLabelText("Número de operación");
+    await user.type(reference, "000123");
+    await user.upload(
+      screen.getByLabelText("Imagen del comprobante"),
+      new File(["imagen"], "comprobante.png", { type: "image/png" }),
     );
+    fireEvent.submit(screen.getByRole<HTMLButtonElement>("button", { name: "Enviar comprobante" }).form!);
 
     expect(
-      await screen.findByText(
-        "El anuncio cambió. Revisa su versión actual antes de publicarlo.",
-      ),
+      await screen.findByText("El anuncio cambió. Recarga antes de enviar."),
     ).toBeInTheDocument();
-    expect(screen.getByText(/El anuncio no fue publicado/)).toBeInTheDocument();
-    expect(
-      screen.queryByText("El anuncio se publicó correctamente."),
-    ).not.toBeInTheDocument();
-    expect(window.location.pathname).toContain("/activar");
+    expect(screen.queryByText("En revisión")).not.toBeInTheDocument();
+    expect(reference).toHaveValue("000123");
   });
 
-  it("guarda un borrador sin enviar estado o propietario", async () => {
+  it("guarda un borrador con solo el contacto seleccionado", async () => {
     const user = userEvent.setup();
     let saved = false;
     let submittedBody: Record<string, unknown> | undefined;
@@ -1312,6 +1201,9 @@ describe("gestión privada de anuncios", () => {
         const url = String(input);
         if (url.endsWith("/auth/me")) {
           return jsonResponse(advertiser);
+        }
+        if (url.endsWith("/advertiser/profile/contacts")) {
+          return jsonResponse(adContacts);
         }
         if (url.endsWith("/locations/departments")) {
           return jsonResponse([department]);
@@ -1353,6 +1245,7 @@ describe("gestión privada de anuncios", () => {
       "Brindamos asistencia técnica profesional en toda la provincia.",
     );
     await user.selectOptions(screen.getByLabelText("Categoría"), "SERVICIOS");
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.selectOptions(
       screen.getByLabelText("Departamento"),
       department.id,
@@ -1361,11 +1254,21 @@ describe("gestión privada de anuncios", () => {
       await screen.findByLabelText("Provincia"),
       province.id,
     );
-    await user.type(screen.getByLabelText("Nombre de contacto"), "Equipo técnico");
-    await user.type(screen.getByLabelText("Teléfono"), "+51 999-123-456");
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    const save = screen.getByRole("button", { name: "Guardar borrador" });
+    expect(save).toBeDisabled();
+    await user.selectOptions(
+      await screen.findByLabelText("Contacto del anuncio"),
+      "email",
+    );
+    await user.click(screen.getByRole("button", { name: "Agregar contacto" }));
+    expect(save).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Cancelar contacto" }));
+    expect(screen.getByLabelText("Contacto del anuncio")).toHaveValue("email");
+    expect(save).toBeEnabled();
     expect(screen.getByText(/Se guardará como/)).toBeInTheDocument();
-    expect(screen.getByText(/simulación de S\/ 5.00/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Guardar borrador" }));
+    expect(screen.getByText(/Podrás enviar el comprobante desde/)).toBeInTheDocument();
+    await user.click(save);
 
     expect(
       await screen.findByText("El anuncio se guardó como borrador."),
@@ -1373,6 +1276,11 @@ describe("gestión privada de anuncios", () => {
     expect(await screen.findByText(draftAd.title)).toBeInTheDocument();
     expect(submittedBody).not.toHaveProperty("status");
     expect(submittedBody).not.toHaveProperty("owner_advertiser_id");
+    expect(submittedBody).toMatchObject({
+      contact_name: "Equipo técnico",
+      contact_phone: "",
+      contact_email: "ventas@example.com",
+    });
   });
 
   it("asocia errores del backend a campos y no confirma un guardado fallido", async () => {
@@ -1382,6 +1290,9 @@ describe("gestión privada de anuncios", () => {
         const url = String(input);
         if (url.endsWith("/auth/me")) {
           return jsonResponse(advertiser);
+        }
+        if (url.endsWith("/advertiser/profile/contacts")) {
+          return jsonResponse({ ...adContacts, items: [adContacts.items[0]] });
         }
         if (url.endsWith("/locations/departments")) {
           return jsonResponse([department]);
@@ -1419,6 +1330,7 @@ describe("gestión privada de anuncios", () => {
       "Descripción suficientemente extensa para guardar un anuncio.",
     );
     await user.selectOptions(screen.getByLabelText("Categoría"), "LABORAL");
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.selectOptions(
       screen.getByLabelText("Departamento"),
       department.id,
@@ -1427,14 +1339,21 @@ describe("gestión privada de anuncios", () => {
       await screen.findByLabelText("Provincia"),
       province.id,
     );
-    await user.type(screen.getByLabelText("Nombre de contacto"), "Contacto");
-    await user.type(screen.getByLabelText("Correo de contacto"), "a@example.com");
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByLabelText("Contacto del anuncio")).toHaveValue("phone");
+    expect(screen.queryByLabelText("Nombre de contacto")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Guardar borrador" })).toBeEnabled(),
+    );
     await user.click(screen.getByRole("button", { name: "Guardar borrador" }));
 
     expect(await screen.findByText("El título ya no está disponible.")).toBeInTheDocument();
-    expect(
-      screen.getByText("La provincia no corresponde al departamento."),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Título")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByLabelText("Provincia")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByLabelText("Provincia")).toHaveAccessibleDescription(
+      "La provincia no corresponde al departamento.",
+    );
     expect(
       screen.queryByText("El anuncio se publicó correctamente."),
     ).not.toBeInTheDocument();

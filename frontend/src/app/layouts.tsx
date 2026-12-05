@@ -1,10 +1,11 @@
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, Navigate, NavLink, Outlet, useMatch } from "react-router-dom";
 
 import { Brand } from "../components/ui/Brand";
 import {
   ClipboardIcon,
   GlobeIcon,
   HomeIcon,
+  LockIcon,
   LogoutIcon,
   PlusIcon,
   SearchIcon,
@@ -13,28 +14,43 @@ import {
 import { useSession } from "../features/auth/SessionContext";
 
 const publicNavLink = ({ isActive }: { isActive: boolean }) =>
-  `inline-flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold focus-visible:outline-none ${
+  `inline-flex min-h-10 items-center gap-2 rounded-xl px-2 py-2 text-xs font-bold sm:px-3 sm:text-sm ${
     isActive
       ? "bg-brand-50 text-brand-700"
       : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
   }`;
 
 const advertiserNavLink = ({ isActive }: { isActive: boolean }) =>
-  `inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold focus-visible:outline-none ${
+  `flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-[11px] leading-tight font-bold sm:px-3 sm:text-xs lg:flex-row lg:justify-start lg:gap-3 lg:text-left lg:text-sm ${
     isActive
-      ? "bg-white text-brand-700 shadow-sm"
-      : "text-slate-300 hover:bg-white/10 hover:text-white"
+      ? "bg-brand-100 text-brand-900"
+      : "text-slate-700 hover:bg-brand-50 hover:text-brand-900"
   }`;
+
+const advertiserLinks = [
+  { to: "/anunciante/panel", label: "Panel", icon: HomeIcon, end: true },
+  { to: "/anunciante/anuncios", label: "Mis anuncios", icon: ClipboardIcon, end: false },
+  { to: "/anunciante/anuncios/nuevo", label: "Crear anuncio", icon: PlusIcon, end: true },
+  { to: "/anunciante/perfil", label: "Mi perfil", icon: UserIcon, end: true },
+  { to: "/anuncios", label: "Vista pública", icon: GlobeIcon, end: true },
+  { to: "/cerrar-sesion", label: "Cerrar sesión", icon: LogoutIcon, end: true },
+];
 
 export function PublicLayout() {
   const { advertiser } = useSession();
+  if (advertiser?.can_review_payments) {
+    return <Navigate replace to="/revision/pagos" />;
+  }
 
   return (
-    <div className="flex min-h-screen min-w-0 flex-col bg-[#f6f7fb] text-slate-950">
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+    <div className="flex min-h-screen min-w-0 flex-col bg-canvas text-ink-950">
+      <a className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3" href="#contenido">
+        Saltar al contenido
+      </a>
+      <header className="sticky top-0 z-40 border-b border-brand-950/12 bg-white/95 backdrop-blur">
         <nav
           aria-label="Navegación principal"
-          className="ay-container flex min-h-18 items-center justify-between gap-3 py-3"
+          className="ay-container flex min-h-16 items-center justify-between gap-2 py-2 sm:min-h-18"
         >
           <Brand />
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
@@ -47,14 +63,10 @@ export function PublicLayout() {
             {advertiser ? (
               <NavLink
                 className="ay-button-primary !min-h-10 !px-3 sm:!px-4"
-                to={
-                  advertiser.role === "ADMIN"
-                    ? "/admin/anuncios"
-                    : "/anunciante/panel"
-                }
+                to="/anunciante/panel"
               >
                 <UserIcon className="size-4" />
-                {advertiser.role === "ADMIN" ? "Administración" : "Mi panel"}
+                Mi panel
               </NavLink>
             ) : (
               <>
@@ -62,7 +74,7 @@ export function PublicLayout() {
                   Iniciar sesión
                 </NavLink>
                 <NavLink
-                  className="ay-button-primary !min-h-10 !px-3 sm:!px-4"
+                  className="ay-button-primary min-h-10! px-2.5! text-xs! sm:px-4! sm:text-sm!"
                   to="/registro"
                 >
                   <span className="hidden sm:inline">Crear cuenta</span>
@@ -73,13 +85,13 @@ export function PublicLayout() {
           </div>
         </nav>
       </header>
-      <main className="ay-container min-w-0 flex-1 py-6 sm:py-10">
+      <main className="ay-container min-w-0 flex-1 py-5 sm:py-8" id="contenido" tabIndex={-1}>
         <Outlet />
       </main>
-      <footer className="mt-auto border-t border-slate-200 bg-white">
-        <div className="ay-container flex flex-col gap-3 py-7 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+      <footer className="mt-auto border-t border-brand-950/12 bg-white">
+        <div className="ay-container flex flex-col gap-3 py-7 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
           <Brand compact />
-          <p>Oportunidades regionales, simples y accesibles.</p>
+          <p>El portal de anuncios locales en Perú.</p>
         </div>
       </footer>
     </div>
@@ -88,69 +100,55 @@ export function PublicLayout() {
 
 export function AdvertiserLayout() {
   const { advertiser } = useSession();
+  const isCreatingAd = useMatch("/anunciante/anuncios/nuevo") !== null;
 
   return (
-    <div className="min-h-screen min-w-0 bg-slate-100 text-slate-950">
-      <header className="bg-slate-950 text-white shadow-lg shadow-slate-950/10">
-        <div className="ay-container">
-          <div className="flex min-h-18 items-center justify-between gap-4 py-3">
-            <Brand inverse to="/anunciante/panel" />
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="hidden min-w-0 text-right sm:block">
-                <p className="text-[10px] font-bold tracking-[0.14em] text-brand-200 uppercase">
-                  Cuenta anunciante
-                </p>
-                <p className="max-w-52 truncate text-sm font-semibold text-white">
-                  {advertiser?.email}
-                </p>
-              </div>
-              <span
-                aria-hidden="true"
-                className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-500 text-sm font-extrabold text-white ring-2 ring-white/15"
-              >
-                {advertiser?.email.charAt(0).toUpperCase()}
-              </span>
-            </div>
-          </div>
-          <nav
-            aria-label="Navegación del anunciante"
-            className="-mx-1 flex min-w-0 gap-1 overflow-x-auto border-t border-white/10 py-2"
-          >
-            <NavLink className={advertiserNavLink} end to="/anunciante/panel">
-              <HomeIcon className="size-4" />
-              Panel
-            </NavLink>
-            <NavLink className={advertiserNavLink} to="/anunciante/perfil">
-              <UserIcon className="size-4" />
-              Mi perfil
-            </NavLink>
-            <NavLink className={advertiserNavLink} to="/anunciante/anuncios">
-              <ClipboardIcon className="size-4" />
-              Mis anuncios
-            </NavLink>
-            <NavLink
-              className={advertiserNavLink}
-              to="/anunciante/anuncios/nuevo"
+    <div className="flex min-h-screen min-w-0 flex-col bg-canvas text-ink-950">
+      <a className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3" href="#contenido">
+        Saltar al contenido
+      </a>
+      <header className="border-b border-brand-950/12 bg-white">
+        <div className="ay-container flex min-h-16 items-center justify-between gap-3 py-2 sm:min-h-18">
+          <Brand to="/anunciante/panel" />
+          <div className="flex min-w-0 items-center gap-2.5">
+            <p className="text-right text-xs font-bold text-brand-900 sm:text-sm">
+              Área del anunciante
+            </p>
+            <span
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-extrabold text-brand-900 sm:size-9"
             >
-              <PlusIcon className="size-4" />
-              Crear anuncio
-            </NavLink>
-            <NavLink className={advertiserNavLink} to="/anuncios">
-              <GlobeIcon className="size-4" />
-              Vista pública
-            </NavLink>
-            <NavLink className={advertiserNavLink} to="/cerrar-sesion">
-              <LogoutIcon className="size-4" />
-              Cerrar sesión
-            </NavLink>
-          </nav>
+              {advertiser?.email.charAt(0).toUpperCase()}
+            </span>
+          </div>
         </div>
       </header>
-      <main className="ay-container min-w-0 py-7 sm:py-10">
-        <Outlet />
-      </main>
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="ay-container flex items-center justify-between gap-4 py-6 text-sm text-slate-500">
+      <div className="ay-container grid flex-1 content-start items-start gap-5 py-4 sm:gap-6 sm:py-7 lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-8">
+        <div className="ay-panel p-2 sm:p-3 lg:sticky lg:top-6">
+          <p className="ay-eyebrow hidden px-3 pt-2 pb-3 lg:block">Área de trabajo</p>
+          <nav
+            aria-label="Navegación del anunciante"
+            className="grid grid-cols-3 gap-1 sm:grid-cols-6 lg:grid-cols-1"
+          >
+            {advertiserLinks.map(({ to, label, icon: NavIcon, end }) => (
+              <NavLink
+                className={advertiserNavLink}
+                end={end || isCreatingAd}
+                key={to}
+                to={to}
+              >
+                <NavIcon className="size-[18px] shrink-0" />
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+        <main className="min-w-0" id="contenido" tabIndex={-1}>
+          <Outlet />
+        </main>
+      </div>
+      <footer className="border-t border-brand-950/12 bg-white">
+        <div className="ay-container flex flex-wrap items-center justify-between gap-3 py-5 text-sm text-slate-600">
           <p>Área privada del anunciante</p>
           <Link className="ay-text-link text-sm" to="/anuncios">
             Ver portal público
@@ -161,51 +159,30 @@ export function AdvertiserLayout() {
   );
 }
 
-export function AdminLayout() {
-  const { advertiser } = useSession();
-
+export function PaymentReviewerLayout() {
   return (
-    <div className="min-h-screen min-w-0 bg-slate-100 text-slate-950">
-      <header className="bg-slate-950 text-white shadow-lg shadow-slate-950/10">
-        <div className="ay-container">
-          <div className="flex min-h-18 items-center justify-between gap-4 py-3">
-            <Brand inverse to="/admin/anuncios" />
-            <div className="min-w-0 text-right">
-              <p className="text-[10px] font-bold tracking-[0.14em] text-brand-200 uppercase">
-                Administración
-              </p>
-              <p className="max-w-52 truncate text-sm font-semibold">
-                {advertiser?.email}
-              </p>
-            </div>
+    <div className="flex min-h-screen min-w-0 flex-col bg-canvas text-ink-950">
+      <a className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3" href="#contenido">
+        Saltar al contenido
+      </a>
+      <header className="border-b border-brand-950/12 bg-white">
+        <div className="ay-container flex min-h-16 flex-wrap items-center justify-between gap-3 py-2 sm:min-h-18">
+          <div className="flex items-center gap-4">
+            <Brand to="/revision/pagos" />
+            <span className="hidden items-center gap-1.5 rounded-full bg-brand-100 px-3 py-1.5 text-xs font-bold text-brand-900 sm:inline-flex">
+              <LockIcon className="size-4" />
+              Área de revisión
+            </span>
           </div>
-          <nav
-            aria-label="Navegación administrativa"
-            className="-mx-1 flex min-w-0 gap-1 overflow-x-auto border-t border-white/10 py-2"
-          >
-            <NavLink className={advertiserNavLink} to="/admin/anuncios">
-              <ClipboardIcon className="size-4" />
-              Anuncios
-            </NavLink>
-            <NavLink className={advertiserNavLink} to="/anuncios">
-              <GlobeIcon className="size-4" />
-              Vista pública
-            </NavLink>
-            <NavLink className={advertiserNavLink} to="/cerrar-sesion">
-              <LogoutIcon className="size-4" />
-              Cerrar sesión
-            </NavLink>
-          </nav>
+          <Link className="ay-button-secondary min-h-10 px-3 text-xs sm:text-sm" to="/cerrar-sesion">
+            <LogoutIcon className="size-4" />
+            Cerrar sesión
+          </Link>
         </div>
       </header>
-      <main className="ay-container min-w-0 py-7 sm:py-10">
+      <main className="ay-container min-w-0 flex-1 py-5 sm:py-8" id="contenido" tabIndex={-1}>
         <Outlet />
       </main>
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="ay-container py-6 text-sm text-slate-500">
-          Panel exclusivo para administradores
-        </div>
-      </footer>
     </div>
   );
 }

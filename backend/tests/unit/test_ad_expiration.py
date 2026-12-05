@@ -44,17 +44,15 @@ def test_non_public_states_and_unknown_expiration_are_not_applicable() -> None:
 
     draft = expiration_for(ad_expiring_at(now, AdStatus.DRAFT), now)
     withdrawn = expiration_for(ad_expiring_at(now, AdStatus.WITHDRAWN), now)
-    retired = expiration_for(ad_expiring_at(now, AdStatus.RETIRED), now)
     legacy_ad = ad_expiring_at(now)
     legacy_ad.expires_at = None
     legacy = expiration_for(legacy_ad, now)
 
-    assert {draft.status, withdrawn.status, retired.status, legacy.status} == {
+    assert {draft.status, withdrawn.status, legacy.status} == {
         AdExpiryStatus.NOT_APPLICABLE
     }
     assert draft.remaining_days is None
     assert withdrawn.remaining_days is None
-    assert retired.remaining_days is None
     assert legacy.remaining_days is None
 
 

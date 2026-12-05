@@ -32,14 +32,12 @@ export function ContactFields({
   return (
     <fieldset className="ay-panel space-y-5 p-5 sm:p-7">
       <legend className="sr-only">Contacto</legend>
-      <div className="border-b border-slate-200 pb-5">
-        <p className="text-xs font-bold tracking-[0.14em] text-brand-700 uppercase">
-          Paso 3
-        </p>
-        <h2 className="mt-1 text-lg font-bold text-slate-950">Contacto</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Indica al menos un teléfono o correo electrónico.
-        </p>
+      <div className="ay-section-heading">
+        <span className="ay-icon-tile"><ChatIcon className="size-5" /></span>
+        <div>
+          <h2 className="text-xl font-extrabold tracking-tight text-ink-950">Contacto</h2>
+          <p className="mt-1 text-sm text-slate-600">Indica al menos un teléfono o correo electrónico.</p>
+        </div>
       </div>
       <div>
         <label className="ay-label" htmlFor="contact_name">
@@ -100,3 +98,4 @@ export function ContactFields({
     </fieldset>
   );
 }
+import { ChatIcon } from "../../components/ui/Icons";

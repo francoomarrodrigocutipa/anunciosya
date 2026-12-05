@@ -18,3 +18,4 @@ class ProvinceResponse(BaseModel):
     department_id: uuid.UUID
     code: str
     name: str
+    principal_city: str | None

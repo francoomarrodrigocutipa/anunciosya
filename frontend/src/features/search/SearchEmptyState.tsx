@@ -8,8 +8,8 @@ export function SearchEmptyState({
   onClear: () => void;
 }) {
   return (
-    <div className="ay-panel px-6 py-12 text-center sm:px-10">
-      <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-slate-100 text-slate-500">
+    <div className="ay-page-header px-6 py-12 text-center sm:px-10 sm:py-14">
+      <span className="ay-icon-tile mx-auto size-14">
         <SearchIcon className="size-6" />
       </span>
       <h2 className="mt-5 text-xl font-bold text-slate-950">

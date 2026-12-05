@@ -1,3 +1,4 @@
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -21,6 +22,10 @@ class EmailAlreadyRegisteredError(Exception):
 
 
 class InvalidCredentialsError(Exception):
+    pass
+
+
+class GoogleLinkError(Exception):
     pass
 
 
@@ -53,12 +58,36 @@ class AuthService:
 
     async def login(self, email: str, password: str) -> NewSession:
         advertiser = await self.advertisers.get_by_email(email)
-        if advertiser is None:
+        if advertiser is None or advertiser.password_hash is None:
             verify_missing_user_password(password)
             raise InvalidCredentialsError
         if not verify_password(password, advertiser.password_hash):
             raise InvalidCredentialsError
+        return await self._create_session(advertiser)
 
+    async def login_with_google(self, subject: str, email: str) -> NewSession:
+        advertiser = await self.advertisers.get_by_google_subject(subject)
+        if advertiser is None:
+            advertiser = await self.advertisers.add_google(email, subject)
+        if advertiser is None:
+            # A concurrent callback may already have created this identity.
+            advertiser = await self.advertisers.get_by_google_subject(subject)
+        if advertiser is None:
+            raise EmailAlreadyRegisteredError
+        return await self._create_session(advertiser)
+
+    async def link_google(self, advertiser_id: uuid.UUID, subject: str, email: str) -> None:
+        advertiser = await self.advertisers.get_for_update(advertiser_id)
+        if advertiser is None or advertiser.email != email:
+            raise GoogleLinkError
+        if advertiser.google_subject == subject:
+            return
+        if advertiser.google_subject is not None:
+            raise GoogleLinkError
+        advertiser.google_subject = subject
+        await self.advertisers.flush()
+
+    async def _create_session(self, advertiser: Advertiser) -> NewSession:
         token = generate_session_token()
         expires_at = datetime.now(UTC) + timedelta(hours=self.settings.session_ttl_hours)
         await self.sessions.add(

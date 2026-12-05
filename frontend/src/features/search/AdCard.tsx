@@ -1,45 +1,14 @@
 import { Link, useLocation } from "react-router-dom";
 
-import {
-  ArrowRightIcon,
-  BriefcaseIcon,
-  BuildingIcon,
-  CalendarIcon,
-  ClipboardIcon,
-  GlobeIcon,
-  HomeIcon,
-  LocationIcon,
-  SlidersIcon,
-} from "../../components/ui/Icons";
-import {
-  AD_CATEGORY_LABELS,
-  type AdCategory,
-} from "../ads/categories";
-import type { PublicAdCategory, PublicAdSummary } from "./types";
-
-const categoryStyles: Record<PublicAdCategory, string> = {
-  LABORAL: "bg-indigo-50 text-indigo-700 ring-indigo-200",
-  INMUEBLES: "bg-sky-50 text-sky-700 ring-sky-200",
-  VEHICULOS: "bg-cyan-50 text-cyan-800 ring-cyan-200",
-  COMERCIAL: "bg-amber-50 text-amber-800 ring-amber-200",
-  SERVICIOS: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  NEGOCIOS: "bg-violet-50 text-violet-700 ring-violet-200",
-  OTROS: "bg-slate-100 text-slate-700 ring-slate-200",
-};
-
-const categoryIcons: Record<AdCategory, typeof BriefcaseIcon> = {
-  LABORAL: BriefcaseIcon,
-  INMUEBLES: HomeIcon,
-  VEHICULOS: GlobeIcon,
-  COMERCIAL: ClipboardIcon,
-  SERVICIOS: SlidersIcon,
-  NEGOCIOS: BuildingIcon,
-  OTROS: GlobeIcon,
-};
+import { ArrowRightIcon, CalendarIcon, LocationIcon } from "../../components/ui/Icons";
+import { AdPrice } from "../ads/AdPrice";
+import { AD_CATEGORY_LABELS } from "../ads/categories";
+import { CATEGORY_APPEARANCE } from "../ads/category-appearance";
+import type { PublicAdSummary } from "./types";
 
 export function AdCard({ ad }: { ad: PublicAdSummary }) {
   const location = useLocation();
-  const CategoryIcon = categoryIcons[ad.category];
+  const { icon: CategoryIcon, tone } = CATEGORY_APPEARANCE[ad.category];
   const publishedDate = new Intl.DateTimeFormat("es-PE", {
     day: "numeric",
     month: "short",
@@ -47,36 +16,44 @@ export function AdCard({ ad }: { ad: PublicAdSummary }) {
   }).format(new Date(ad.created_at));
 
   return (
-    <article className="group flex h-full min-w-0 flex-col rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lg hover:shadow-slate-900/7 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset ${categoryStyles[ad.category]}`}
-        >
-          <CategoryIcon className="size-3.5" />
+    <article className="ay-panel group flex h-full flex-col p-2.5 transition-shadow hover:shadow-md">
+      <div className={`relative flex min-h-15 items-center overflow-hidden rounded-xl px-3.5 ${tone}`}>
+        <CategoryIcon className="absolute -right-1 -bottom-6 size-24 rotate-[-12deg] opacity-15" />
+        <span className="relative inline-flex items-center gap-2 rounded-full bg-white/85 px-3 py-1.5 text-xs font-extrabold">
+          <CategoryIcon className="size-4" />
           {AD_CATEGORY_LABELS[ad.category]}
         </span>
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+      </div>
+      <div className="flex flex-1 flex-col px-2.5 pt-4 pb-2.5 sm:px-3.5">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
           <CalendarIcon className="size-3.5" />
           {publishedDate}
         </span>
+        <h2 className="mt-2 [overflow-wrap:anywhere] text-xl leading-snug font-extrabold tracking-[-0.025em] text-ink-950">
+          {ad.title}
+        </h2>
+        {ad.price != null && (
+          <div className="mt-2">
+            <AdPrice price={ad.price} />
+          </div>
+        )}
+        <p className="mt-2 flex items-start gap-2 text-sm leading-6 text-slate-600">
+          <LocationIcon className="mt-0.5 size-4 shrink-0 text-brand-700" />
+          <span>{ad.department.name}, {ad.province.name}</span>
+        </p>
+        <div className="mt-auto pt-4">
+          <Link
+            className="ay-text-link flex min-h-10 justify-between border-t border-brand-950/12 pt-2 text-sm"
+            state={{ search: location.search }}
+            to={`/anuncios/${ad.id}`}
+          >
+            <span>Ver detalle<span className="sr-only"> de {ad.title}</span></span>
+            <span className="grid size-8 place-items-center rounded-full bg-brand-50 group-hover:bg-brand-100">
+              <ArrowRightIcon className="size-4" />
+            </span>
+          </Link>
+        </div>
       </div>
-      <h2 className="mt-5 break-words text-xl leading-snug font-bold tracking-[-0.02em] text-slate-950">
-        {ad.title}
-      </h2>
-      <div className="mt-3 flex items-start gap-2 text-sm leading-6 text-slate-600">
-        <LocationIcon className="mt-0.5 size-4 shrink-0 text-brand-600" />
-        <span>
-          {ad.department.name}, {ad.province.name}
-        </span>
-      </div>
-      <Link
-        className="ay-text-link mt-6 w-fit text-sm group-hover:gap-2.5"
-        state={{ search: location.search }}
-        to={`/anuncios/${ad.id}`}
-      >
-        Ver detalle de {ad.title}
-        <ArrowRightIcon className="size-4 shrink-0" />
-      </Link>
     </article>
   );
 }

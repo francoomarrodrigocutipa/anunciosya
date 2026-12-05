@@ -8,7 +8,9 @@ import {
 } from "../../components/ui/Icons";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { ApiError } from "../../lib/api/types";
+import { AdPrice } from "../ads/AdPrice";
 import { AD_CATEGORY_LABELS } from "../ads/categories";
+import { CATEGORY_APPEARANCE } from "../ads/category-appearance";
 import { AdContactPanel } from "./AdContactPanel";
 import { publicAdDetailApi } from "./api";
 import { NotAvailablePage } from "./NotAvailablePage";
@@ -96,36 +98,44 @@ export function AdDetailPage() {
     month: "long",
     year: "numeric",
   }).format(new Date(ad.created_at));
+  const { icon: CategoryIcon, tone } = CATEGORY_APPEARANCE[ad.category];
 
   return (
     <article className="mx-auto min-w-0 max-w-6xl">
-      <Link className="ay-text-link text-sm" to={returnTo}>
+      <Link className="ay-button-secondary text-sm" to={returnTo}>
         <ArrowLeftIcon className="size-4" />
         Volver a resultados
       </Link>
-      <div className="mt-6 grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <div className="ay-panel min-w-0 overflow-hidden">
-          <div className="border-b border-slate-200 bg-slate-50/70 p-6 sm:p-8">
-            <span className="inline-flex rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700 ring-1 ring-brand-200 ring-inset">
+      <div className="mt-5 grid min-w-0 gap-5 md:grid-cols-[minmax(0,1fr)_minmax(16rem,0.56fr)] md:items-start lg:gap-7">
+        <div className="ay-panel overflow-hidden">
+          <div className={`relative overflow-hidden p-5 sm:p-8 ${tone}`}>
+            <CategoryIcon className="pointer-events-none absolute -right-4 -bottom-12 size-56 rotate-[-12deg] opacity-10" />
+            <span className="relative inline-flex items-center gap-2 rounded-full bg-white/85 px-3 py-1.5 text-xs font-extrabold">
+              <CategoryIcon className="size-4" />
               {AD_CATEGORY_LABELS[ad.category]}
             </span>
-            <h1 className="mt-4 break-words text-3xl leading-tight font-bold tracking-[-0.04em] text-slate-950 sm:text-4xl">
+            <h1 className="ay-heading relative mt-4 [overflow-wrap:anywhere]">
               {ad.title}
             </h1>
-            <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-slate-600">
+            {ad.price != null && (
+              <div className="relative mt-3">
+                <AdPrice price={ad.price} />
+              </div>
+            )}
+            <div className="relative mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-ink-950">
               <span className="inline-flex items-center gap-2">
-                <LocationIcon className="size-4 text-brand-600" />
+                <LocationIcon className="size-4 shrink-0" />
                 {ad.department.name}, {ad.province.name}
               </span>
               <span className="inline-flex items-center gap-2">
-                <CalendarIcon className="size-4 text-brand-600" />
+                <CalendarIcon className="size-4 shrink-0" />
                 Publicado el {publishedDate}
               </span>
             </div>
           </div>
           <section
             aria-labelledby="description-title"
-            className="p-6 sm:p-8"
+             className="p-5 sm:p-8"
           >
             <h2
               className="text-xl font-bold text-slate-950"

@@ -58,10 +58,13 @@ test("edición segura de un borrador propio", async ({ page }, testInfo) => {
   const secondEditLink = page
     .getByRole("heading", { name: titleBeforeCancel ?? "" })
     .locator("xpath=ancestor::article")
-    .getByRole("link", { name: "Editar" });
+    .getByRole("link", { name: /(?:Añadir|Cambiar) importe/ });
   await secondEditLink.focus();
   await expect(secondEditLink).toBeFocused();
   await page.keyboard.press("Enter");
+  const price = page.getByLabel("Precio (opcional)");
+  await expect(price).toBeFocused();
+  await price.fill("500,50");
   const updatedTitle = `Borrador actualizado E2E ${testInfo.project.name}`;
   await page.getByLabel("Título").fill(updatedTitle);
   await page
@@ -78,6 +81,7 @@ test("edición segura de un borrador propio", async ({ page }, testInfo) => {
     .getByRole("heading", { name: updatedTitle })
     .locator("xpath=ancestor::article");
   await expect(updatedCard).toContainText("Borrador");
+  await expect(updatedCard).toContainText(/S\/\s*500\.50/);
   await expect(updatedCard.getByRole("link", { name: "Editar" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expectNoAccessibilityViolations(page);

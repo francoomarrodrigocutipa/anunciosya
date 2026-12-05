@@ -13,9 +13,11 @@ from app.locations.models import Department, Province
 
 OWNER_EMAIL = "hu04-owner@example.com"
 OTHER_EMAIL = "hu04-other@example.com"
+REVIEWER_EMAIL = "hu11-reviewer@example.com"
 E2E_PASSWORD = "ClaveE2E2026"
 OWNER_ID = uuid.UUID("7f9591e7-9535-4273-91ad-b7088d5a4c04")
 OTHER_ID = uuid.UUID("ab609f17-0de2-4cf1-80e0-1fc6c8ba0b04")
+REVIEWER_ID = uuid.UUID("73f3989d-dc2c-4ca8-839d-dcdbd0f5e411")
 PUBLIC_ID = uuid.UUID("a8b7193a-1f72-4225-86f5-a3135d9a4c04")
 DRAFTS = {
     "chromium-desktop": uuid.UUID("413e113d-67d0-4640-942e-f3f8c0ca0401"),
@@ -118,6 +120,7 @@ async def main() -> None:
     require_test_database()
     owner = await upsert_advertiser(OWNER_ID, OWNER_EMAIL)
     other = await upsert_advertiser(OTHER_ID, OTHER_EMAIL)
+    await upsert_advertiser(REVIEWER_ID, REVIEWER_EMAIL)
     await upsert_ads(owner.id, other.id)
     print("Fixture HU-04 E2E preparada de forma idempotente.")
 

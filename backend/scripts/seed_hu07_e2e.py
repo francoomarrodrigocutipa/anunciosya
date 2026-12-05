@@ -118,9 +118,6 @@ async def main() -> None:
                 ad.contact_email = OWNER_EMAIL
                 ad.published_at = expires_at - timedelta(days=15)
                 ad.expires_at = expires_at
-                ad.removal_reason = None
-                ad.retired_at = None
-                ad.retired_by_administrator_id = None
 
     print("Fixture HU-07 E2E preparada de forma idempotente y limitada a la base _test.")
 

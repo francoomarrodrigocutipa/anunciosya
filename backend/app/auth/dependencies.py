@@ -4,7 +4,6 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.models import AccountRole
 from app.auth.service import AuthContext, AuthService
 from app.core.config import Settings, get_settings
 from app.database.session import get_session
@@ -55,13 +54,19 @@ AuthDependency = Annotated[AuthContext, Depends(require_auth_context)]
 CsrfDependency = Annotated[None, Depends(require_csrf)]
 
 
-async def require_admin_context(auth: AuthDependency) -> AuthContext:
-    if auth.advertiser.role != AccountRole.ADMIN:
+async def require_advertiser(auth: AuthDependency, settings: AppSettings) -> AuthContext:
+    if auth.advertiser.id in settings.payment_reviewer_ids:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acceso administrativo requerido.",
+            status_code=403, detail="Esta cuenta está dedicada a la revisión de pagos."
         )
     return auth
 
 
-AdminDependency = Annotated[AuthContext, Depends(require_admin_context)]
+async def require_payment_reviewer(auth: AuthDependency, settings: AppSettings) -> AuthContext:
+    if auth.advertiser.id not in settings.payment_reviewer_ids:
+        raise HTTPException(status_code=403, detail="No tienes permiso para revisar pagos.")
+    return auth
+
+
+AdvertiserDependency = Annotated[AuthContext, Depends(require_advertiser)]
+PaymentReviewer = Annotated[AuthContext, Depends(require_payment_reviewer)]

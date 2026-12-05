@@ -10,9 +10,9 @@ export function NotAvailablePage({
   return (
     <section
       aria-labelledby="not-available-title"
-      className="ay-panel mx-auto max-w-2xl px-6 py-12 text-center"
+      className="ay-page-header mx-auto max-w-2xl px-6 py-12 text-center sm:py-14"
     >
-      <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-slate-100 text-slate-500">
+      <span className="ay-icon-tile mx-auto size-14">
         <SearchIcon className="size-6" />
       </span>
       <h1 className="mt-5 text-3xl font-bold" id="not-available-title">

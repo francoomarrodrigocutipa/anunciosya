@@ -139,6 +139,8 @@ describe("búsqueda pública", () => {
 
     render(<App />);
 
+    await user.type(await screen.findByLabelText("¿Qué buscas?"), " oportunidad laboral ");
+    await user.click(screen.getByRole("button", { name: /^Ubicación/ }));
     await user.selectOptions(
       await screen.findByLabelText("Departamento"),
       departmentA.id,
@@ -148,10 +150,11 @@ describe("búsqueda pública", () => {
       provinceA.id,
     );
     await user.selectOptions(screen.getByLabelText("Categoría"), "LABORAL");
-    await user.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await user.click(screen.getByRole("button", { name: "Buscar" }));
 
     await waitFor(() => {
       const params = new URLSearchParams(window.location.search);
+      expect(params.get("q")).toBe("oportunidad laboral");
       expect(params.get("department_id")).toBe(departmentA.id);
       expect(params.get("province_id")).toBe(provinceA.id);
       expect(params.get("category")).toBe("LABORAL");
@@ -165,6 +168,7 @@ describe("búsqueda pública", () => {
         const url = new URL(String(input));
         return (
           url.pathname.endsWith("/ads") &&
+          url.searchParams.get("q") === "oportunidad laboral" &&
           url.searchParams.get("province_id") === provinceA.id &&
           url.searchParams.get("category") === "LABORAL"
         );
@@ -178,6 +182,7 @@ describe("búsqueda pública", () => {
 
     render(<App />);
 
+    await user.click(await screen.findByRole("button", { name: /^Ubicación/ }));
     const department = await screen.findByLabelText("Departamento");
     const province = screen.getByLabelText("Provincia");
     await user.selectOptions(department, departmentA.id);
@@ -206,7 +211,7 @@ describe("búsqueda pública", () => {
     window.history.replaceState(
       {},
       "",
-      `/anuncios?department_id=${departmentA.id}&category=LABORAL&page=2`,
+      `/anuncios?q=empleo&department_id=${departmentA.id}&category=LABORAL&page=2`,
     );
 
     render(<App />);
@@ -217,16 +222,25 @@ describe("búsqueda pública", () => {
     await waitFor(() => {
       const params = new URLSearchParams(window.location.search);
       expect(params.get("page")).toBe("3");
+      expect(params.get("q")).toBe("empleo");
       expect(params.get("department_id")).toBe(departmentA.id);
       expect(params.get("category")).toBe("LABORAL");
     });
 
-    const department = screen.getByLabelText("Departamento");
-    await user.click(department);
+    const location = screen.getByRole("button", { name: /^Ubicación/ });
+    location.focus();
+    await user.keyboard("{Enter}");
+    await user.tab();
+    expect(screen.getByLabelText("Departamento")).toHaveFocus();
     await user.tab();
     expect(screen.getByLabelText("Provincia")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(location).toHaveFocus();
+    expect(location).toHaveAttribute("aria-expanded", "false");
     await user.tab();
     expect(screen.getByLabelText("Categoría")).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Buscar" })).toHaveFocus();
   });
 
   it("muestra un estado vacío y permite limpiar la búsqueda", async () => {
@@ -238,7 +252,7 @@ describe("búsqueda pública", () => {
     window.history.replaceState(
       {},
       "",
-      `/anuncios?department_id=${departmentA.id}&category=COMERCIAL`,
+      `/anuncios?q=sin+resultados&department_id=${departmentA.id}&category=COMERCIAL`,
     );
 
     render(<App />);
@@ -249,8 +263,40 @@ describe("búsqueda pública", () => {
     await user.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
 
     await waitFor(() => expect(window.location.search).toBe(""));
+    expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("");
     expect(
       await screen.findByRole("heading", { name: laborAd.title }),
     ).toBeInTheDocument();
+  });
+
+  it("permite elegir una sugerencia con teclado y buscar con Enter", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", publicSearchFetch());
+
+    render(<App />);
+
+    const keywords = await screen.findByRole("combobox", { name: "¿Qué buscas?" });
+    await user.click(keywords);
+    expect(screen.getByRole("listbox")).toBeVisible();
+    await user.type(keywords, "tecnico");
+    const suggestion = screen.getByRole("option", { name: "Técnico electricista" });
+    await user.keyboard("{ArrowDown}");
+    expect(suggestion).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{Enter}");
+    expect(keywords).toHaveValue("Técnico electricista");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(window.location.search).toBe("");
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(new URLSearchParams(window.location.search).get("q")).toBe("Técnico electricista");
+    });
+
+    await user.clear(keywords);
+    await user.type(keywords, "bici");
+    expect(screen.getByRole("option", { name: "Bicicleta" })).toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(new URLSearchParams(window.location.search).get("q")).toBe("bici");
   });
 });

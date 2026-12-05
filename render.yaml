@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: anunciosya
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: ANUNCIOSYA_ENVIRONMENT
+        value: production
+      - key: ANUNCIOSYA_DEBUG
+        value: "false"
+      - key: ANUNCIOSYA_SESSION_COOKIE_SECURE
+        value: "true"
+      - key: ANUNCIOSYA_SESSION_TTL_HOURS
+        value: "168"
+      - key: ANUNCIOSYA_CORS_ORIGINS
+        value: "[]"
+      - key: ANUNCIOSYA_DATABASE_URL
+        sync: false
+      - key: ANUNCIOSYA_PAYMENT_REVIEWER_IDS
+        sync: false

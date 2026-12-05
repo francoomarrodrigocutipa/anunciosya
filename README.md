@@ -3,8 +3,10 @@
 Plataforma regional de anuncios generales: empleo, inmuebles, vehículos,
 artículos, servicios, negocios y otros avisos cotidianos.
 
-El catálogo demostrativo incluye Lima, Arequipa, Ayacucho, Junín,
-Huancavelica y San Martín, con anuncios destacados para Huamanga.
+El filtro de ubicación cubre los 24 departamentos y Callao, con 74 provincias
+seleccionadas con base en las [proyecciones provinciales del INEI](https://www.inei.gob.pe/media/MenuRecursivo/publicaciones_digitales/Est/Lib1715/libro.pdf)
+para 2020. Si el nombre de la ciudad de referencia difiere, se muestra junto a la
+provincia (p. ej., «Coronel Portillo (Pucallpa)»).
 
 ## Estado de implementación
 
@@ -13,18 +15,21 @@ Release 1 se implementa por fases según `specs/release-1/tasks.md`.
 - Fase 1: configuración de frontend y backend — completada.
 - Fase 2: PostgreSQL, migraciones, catálogos y datos demo — completada.
 - Fase 3: registro, autenticación, sesiones y panel privado — completada.
+- Acceso con Google opcional para registro e inicio de sesión.
 - Fase 4: publicación inmediata y listado propio de anuncios — completada.
 - Fase 5: búsqueda pública, filtros y paginación — completada.
 - Fase 6: detalle público y contacto — completada.
 - Fase 7: integración E2E y gate de release — completada.
-- Mejora HU-04: pago simulado de S/ 5 y publicación desde borrador — implementada.
-- Mejora HU-05: consulta y retiro administrativo posterior a la publicación — implementada.
+- [HU-04.1](specs/release-2/hu-04-pagos/comprobantes/spec.md): QR ficticio, envío de
+  comprobante de prueba y estado «En revisión» — implementada.
+- [HU-11](specs/release-2/hu-11-validacion-pagos/spec.md): bandeja privada, revisión manual
+  y publicación tras la aprobación — implementada en local.
 - Mejora HU-07: vencimiento automático después de 15 días — implementada.
 - Gestión ampliada: edición de publicados y retiro voluntario — implementada.
+- [Backlog del Release 2](specs/release-2/backlog/spec.md): búsqueda por palabras clave,
+  WhatsApp, ayuda de contraseña y progreso del formulario con guardado manual.
 
-Las mejoras posteriores a Release 1 no introducen aprobación previa: los
-anuncios elegibles continúan publicándose automáticamente. No forman parte del
-alcance la restauración, apelación, mensajería interna ni pagos reales.
+La publicación requiere aprobación de una cuenta revisora. El cobro real queda pendiente.
 
 ## Requisitos locales
 
@@ -109,75 +114,47 @@ Rutas privadas de anuncios:
 - `DELETE /api/v1/advertiser/ads/{id}`
 - `POST /api/v1/advertiser/ads/{id}/withdraw`
 - `GET /api/v1/advertiser/ads/expiration-summary`
-- `POST /api/v1/advertiser/ads/{id}/payment-simulations`
-- `POST /api/v1/advertiser/ads/{id}/payment-simulations/{payment_id}/confirm`
-- `POST /api/v1/advertiser/ads/{id}/payment-simulations/{payment_id}/cancel`
+- `GET /api/v1/advertiser/ads/{id}/payment-receipt`
+- `POST /api/v1/advertiser/ads/{id}/payment-receipt`
+- `GET /api/v1/advertiser/ads/{id}/payment-receipt/image`
 
 Rutas privadas del perfil:
 
 - `GET /api/v1/advertiser/profile`
 - `PUT /api/v1/advertiser/profile`
 
-Rutas administrativas:
-
-- `GET /api/v1/admin/ads`
-- `GET /api/v1/admin/ads/{id}`
-- `POST /api/v1/admin/ads/{id}/retire`
-
-El listado y detalle requieren una sesión cuyo rol persistido sea `ADMIN`. El
-retiro requiere además CSRF y un motivo de 1 a 1.000 caracteres. Guarda el estado
-terminal `RETIRED`, el motivo, el administrador autenticado y el instante en una
-sola transacción; conserva contenido, propietario, publicación y pagos
-históricos. Un anuncio retirado desaparece de búsqueda y detalle públicos, pero
-su propietario ve el estado y motivo en “Mis anuncios”.
-
-| Identidad | Listado/detalle admin | Retiro |
-|---|---:|---:|
-| Sin sesión o sesión vencida/revocada | `401` | `401` |
-| `ADVERTISER` | `403` | `403` |
-| `ADMIN` sin CSRF válido | `200` | `403` |
-| `ADMIN` con CSRF válido | `200` | `200` si no estaba retirado |
-
-El registro y la edición de perfil no aceptan `role`. Para preparar un
-administrador local, primero registra una cuenta normal y luego ejecuta desde
-`backend/`:
-
-```powershell
-$env:ANUNCIOSYA_ENVIRONMENT = "local"
-uv run python -m app.auth.admin_cli promote correo-elegido@example.com
-```
-
-La operación pide confirmación, no crea cuentas ni gestiona contraseñas y falla
-fuera de `environment=local`. Para devolver explícitamente la cuenta a
-`ADVERTISER`, usa `demote` en lugar de `promote`.
-
 Ruta pública de búsqueda:
 
 - `GET /api/v1/ads`
 - `GET /api/v1/ads/{id}`
 
-Acepta filtros opcionales `department_id`, `province_id` y `category`, además
+Acepta los filtros opcionales `q`, `department_id`, `province_id` y `category`, además
 de `page` y `page_size` con un máximo de 20 elementos. La consulta pública
 incluye todos los registros con estado `PUBLIC`, tanto demostrativos como
-creados por anunciantes.
+creados por anunciantes, mientras estén vigentes. `q` admite hasta 120
+caracteres: cada palabra se busca en el título o en la descripción sin
+distinguir mayúsculas ni tildes vocálicas.
 
 El detalle público muestra únicamente información del anuncio y los medios de
-contacto disponibles. Un borrador, anuncio retirado, anuncio vencido o
+contacto disponibles: correo y número de teléfono, que abre WhatsApp si tiene un formato
+compatible. Un borrador, anuncio retirado, anuncio vencido o
 identificador inexistente responde de forma uniforme como no disponible.
+Cada anuncio puede mostrar un importe opcional en soles. El anunciante puede
+añadirlo, cambiarlo o quitarlo
+desde «Mis anuncios». Este importe es independiente del pago de publicación.
 
-Los anuncios nuevos se guardan como `ADVERTISER/DRAFT`. El propietario se deriva
-de la sesión y puede publicarlos desde “Mis anuncios” mediante una simulación
-explícita de S/ 5.00 PEN. La simulación no solicita ni procesa datos bancarios:
-registra un intento ficticio `PENDING`, `CONFIRMED` o `CANCELLED`. Confirmar
-actualiza operación, estado `PUBLIC` y `published_at` en una sola transacción;
-solo entonces el anuncio aparece en búsqueda y detalle públicos.
+Los anuncios nuevos se guardan como `ADVERTISER/DRAFT`. Desde «Mis anuncios»,
+el propietario puede abrir **Enviar comprobante**, ver el QR ficticio y el precio de
+referencia de S/ 5, y adjuntar un JPG o PNG de prueba junto con el número de operación.
+El anuncio sigue privado y aparece «En revisión»; mientras tanto no se puede editar
+ni eliminar. Solo el propietario y las cuentas revisoras pueden abrir el comprobante.
+En **Revisar pagos** se coteja el abono y se aprueba o rechaza el envío. Tras un rechazo,
+el anunciante puede corregirlo conservando el intento anterior. La simulación histórica
+se usa únicamente en pruebas de regresión. Para configurar una cuenta revisora, consulta
+la [guía de validación local](specs/release-2/hu-11-validacion-pagos/quickstart.md).
 
-Los endpoints de simulación requieren sesión, propiedad y CSRF. PostgreSQL
-impide más de un intento pendiente o confirmado por anuncio, y el backend
-bloquea y vuelve a validar estado y versión antes de publicar. Los anuncios que
-ya eran públicos permanecen visibles sin pagos retroactivos ni fechas
-inventadas. Cada publicación nueva vence exactamente 360 horas después de
-`published_at`.
+Los anuncios que ya eran públicos conservan su fecha y visibilidad. La vigencia de
+las publicaciones de anunciantes es de 360 horas desde `published_at`.
 
 Los borradores y anuncios publicados —incluidos los vencidos— pueden editarse
 desde “Mis anuncios”. La edición permite actualizar contenido, categoría,
@@ -198,15 +175,20 @@ CSRF, propietario, procedencia `ADVERTISER` y estado `DRAFT`: anuncios ajenos,
 demo o inexistentes responden `404 ad_not_available`, y un anuncio propio que ya
 no sea borrador responde `409 ad_not_deletable`. Un anuncio publicado vigente
 puede retirarse voluntariamente después de confirmación; queda en el historial
-como `WITHDRAWN`, sin confundirse con el retiro administrativo `RETIRED` y sin
-posibilidad de republicación automática.
+como `WITHDRAWN`, fuera del catálogo público y sin posibilidad de republicación.
 
-La sección privada “Mi perfil” permite consultar y actualizar el nombre personal
-o comercial, teléfono general y correo general de contacto. El correo usado para
-iniciar sesión se muestra como solo lectura. Los datos del perfil pertenecen a la
-cuenta y se almacenan por separado de los contactos elegidos en cada anuncio:
-actualizar el perfil no modifica anuncios existentes. La migración `0006` añade
-los campos nullable para conservar la compatibilidad con cuentas anteriores.
+Al actualizar una base anterior, la migración `0013` conserva las cuentas y los
+pagos. Los avisos ya retirados siguen fuera del catálogo, conservando su contenido
+y fecha de retiro. Los roles, motivos y autores del retiro se eliminan del
+esquema; solo un respaldo previo permite recuperar esos datos.
+
+En «Mi perfil» se puede actualizar el nombre y guardar varios teléfonos o correos
+de contacto. Al crear un anuncio, un contacto único se preselecciona; si hay varios,
+el anunciante elige uno. Si aún no tiene ninguno, puede guardarlo desde el mismo
+formulario. El correo de inicio de sesión no se ofrece automáticamente como contacto.
+El anuncio conserva una copia del medio elegido, así que modificar los contactos
+guardados no cambia publicaciones anteriores. La migración `0017` conserva los datos
+generales de contacto que ya estaban guardados.
 
 Las sesiones usan una cookie opaca `HttpOnly`; el token se conserva únicamente
 como hash en PostgreSQL. En un entorno HTTPS configura
@@ -223,7 +205,7 @@ uv run alembic check
 
 ## Pruebas end-to-end
 
-Playwright ejecuta los flujos reales de anunciante, administrador y visitante en Chromium de
+Playwright ejecuta los flujos reales de anunciante y visitante en Chromium de
 escritorio y móvil contra Vite, FastAPI y PostgreSQL locales. La primera vez,
 instala el navegador:
 
@@ -243,11 +225,11 @@ El comando inicia PostgreSQL si es necesario, comprueba que
 `alembic downgrade base`, migra de nuevo hasta `head` y ejecuta el seed dos
 veces antes de iniciar los servidores. Nunca usa la base de desarrollo.
 
-Los E2E cubren registro, login, creación de borrador, pago simulado, publicación,
-listado propio, perfil, edición y eliminación confirmada de borradores, cancelación,
-búsqueda pública, filtros, detalle, contacto, acceso por rol, retiro
-administrativo y motivo visible al propietario. También comprueban WCAG A/AA con axe y
-ausencia de desbordamiento horizontal en escritorio, tablet y móvil.
+Los E2E cubren registro, login, creación de borrador, QR ficticio y comprobante privado,
+listado propio, perfil, edición y eliminación confirmada de borradores,
+búsqueda pública, filtros, detalle, contacto, vencimiento y retiro voluntario.
+También comprueban WCAG A/AA con axe y ausencia de desbordamiento horizontal en
+escritorio, tablet y móvil.
 
 ### PostgreSQL portátil
 
@@ -263,6 +245,29 @@ backend\scripts\stop-local-postgres.ps1
 
 El seed es idempotente: puede ejecutarse varias veces sin duplicar catálogos ni
 anuncios de demostración.
+
+## Activar el registro y el inicio de sesión con Google en local
+
+1. En [Google Auth Platform](https://console.cloud.google.com/auth/overview),
+   configura la pantalla de consentimiento para AnunciosYa. Si la audiencia es
+   **Externa** y el proyecto está en modo de prueba, añade las cuentas que lo
+   probarán en **Audiencia → Usuarios de prueba**.
+2. En **Clientes**, crea un cliente OAuth de tipo **Aplicación web**. Añade esta
+   **URI de redireccionamiento autorizada**:
+   `http://127.0.0.1:8000/api/v1/auth/google/callback`.
+3. Configura las variables de Google en `backend/.env` tomando como referencia
+   `backend/.env.example`. Completa `ANUNCIOSYA_GOOGLE_CLIENT_ID` y
+   `ANUNCIOSYA_GOOGLE_CLIENT_SECRET` con los datos del cliente. Usa
+   `http://127.0.0.1:5173` para abrir la aplicación; `localhost` no comparte las
+   cookies con `127.0.0.1`.
+4. Reinicia `npm run dev`. Aparecerán «Registrarse con Google» en Registro e
+   «Iniciar sesión con Google» en Iniciar sesión. La primera vez crea la cuenta
+   y abre el panel; las siguientes abre esa misma cuenta.
+
+El acceso con contraseña sigue disponible. Si ya tienes cuenta con ese correo,
+entra con tu contraseña y elige **Vincular Google** en **Mi perfil**. Google
+solo comparte la identidad y el correo. El secreto se configura únicamente
+en el backend.
 
 ## Gate de Release 1
 
@@ -282,10 +287,9 @@ npm audit --omit=dev
 npm run test:e2e
 ```
 
-El alcance verificado no incluye pagos reales, moderación previa, restauración,
-apelación ni mensajería interna. Los anuncios nuevos quedan como `ADVERTISER/DRAFT`
-hasta confirmar la simulación HU-04; los datos sembrados `DEMO/PUBLIC` y las
-publicaciones históricas conservan su visibilidad.
+Los anuncios nuevos quedan como `ADVERTISER/DRAFT` incluso después de enviar un
+comprobante de prueba. Los datos sembrados `DEMO/PUBLIC` y las publicaciones
+históricas conservan su visibilidad.
 
 `npm audit --omit=dev` no reporta vulnerabilidades en dependencias de
 producción. La auditoría completa incluye actualmente un aviso alto transitivo

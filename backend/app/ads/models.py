@@ -1,15 +1,17 @@
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -30,13 +32,18 @@ class AdStatus(enum.StrEnum):
     DRAFT = "DRAFT"
     PUBLIC = "PUBLIC"
     WITHDRAWN = "WITHDRAWN"
-    RETIRED = "RETIRED"
 
 
 class PaymentStatus(enum.StrEnum):
     PENDING = "PENDING"
     CONFIRMED = "CONFIRMED"
     CANCELLED = "CANCELLED"
+
+
+class ReceiptStatus(enum.StrEnum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
 
 
 class AdCategory(enum.StrEnum):
@@ -60,37 +67,21 @@ class Ad(Base):
         ),
         CheckConstraint(
             "("
-            "source = 'DEMO' AND status IN ('PUBLIC', 'RETIRED') "
+            "source = 'DEMO' AND status IN ('PUBLIC', 'WITHDRAWN') "
             "AND owner_advertiser_id IS NULL"
             ") OR ("
             "source = 'ADVERTISER' "
-            "AND status IN ('DRAFT', 'PUBLIC', 'WITHDRAWN', 'RETIRED') "
             "AND owner_advertiser_id IS NOT NULL"
             ")",
             name="release1_visibility",
         ),
         CheckConstraint(
-            "("
-            "status = 'RETIRED' AND removal_reason IS NOT NULL "
-            "AND retired_at IS NOT NULL AND retired_by_administrator_id IS NOT NULL"
-            ") OR ("
-            "status <> 'RETIRED' AND removal_reason IS NULL "
-            "AND retired_at IS NULL AND retired_by_administrator_id IS NULL"
-            ")",
-            name="retirement_metadata",
-        ),
-        CheckConstraint(
-            "removal_reason IS NULL OR "
-            "char_length(trim(removal_reason)) BETWEEN 1 AND 1000",
-            name="removal_reason_length",
-        ),
-        CheckConstraint(
-            "(status = 'WITHDRAWN' AND source = 'ADVERTISER' "
-            "AND withdrawn_at IS NOT NULL) OR "
+            "(status = 'WITHDRAWN' AND withdrawn_at IS NOT NULL) OR "
             "(status <> 'WITHDRAWN' AND withdrawn_at IS NULL)",
             name="withdrawal_metadata",
         ),
         CheckConstraint("char_length(trim(title)) BETWEEN 5 AND 120", name="title_length"),
+        CheckConstraint("price BETWEEN 0 AND 99999999.99", name="price_range"),
         CheckConstraint(
             "char_length(trim(description)) BETWEEN 20 AND 5000",
             name="description_length",
@@ -144,6 +135,7 @@ class Ad(Base):
     )
     title: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     department_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("departments.id", ondelete="RESTRICT"),
     )
@@ -163,11 +155,6 @@ class Ad(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    removal_reason: Mapped[str | None] = mapped_column(Text)
-    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    retired_by_administrator_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("advertisers.id", ondelete="RESTRICT"),
-    )
 
 
 class SimulatedPayment(Base):
@@ -223,3 +210,76 @@ class SimulatedPayment(Base):
         server_default=func.now(),
     )
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PaymentReceipt(Base):
+    __tablename__ = "payment_receipts"
+    __table_args__ = (
+        CheckConstraint(
+            "char_length(trim(operation_reference)) BETWEEN 1 AND 64",
+            name="operation_reference_length",
+        ),
+        CheckConstraint(
+            "octet_length(image) BETWEEN 1 AND 1048576",
+            name="image_size",
+        ),
+        CheckConstraint(
+            "(status = 'PENDING' AND reviewer_id IS NULL AND decided_at IS NULL "
+            "AND rejection_reason IS NULL AND verified_reference IS NULL "
+            "AND verified_payment_date IS NULL) OR "
+            "(status = 'REJECTED' AND reviewer_id IS NOT NULL AND decided_at IS NOT NULL "
+            "AND coalesce(char_length(trim(rejection_reason)), 0) > 0 "
+            "AND verified_reference IS NULL AND verified_payment_date IS NULL) OR "
+            "(status = 'APPROVED' AND reviewer_id IS NOT NULL AND decided_at IS NOT NULL "
+            "AND rejection_reason IS NULL AND verified_reference IS NOT NULL "
+            "AND verified_payment_date IS NOT NULL)",
+            name="decision_matches_status",
+        ),
+        Index(
+            "uq_payment_receipts_pending_ad",
+            "ad_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+        ),
+        Index(
+            "uq_payment_receipts_approved_ad",
+            "ad_id",
+            unique=True,
+            postgresql_where=text("status = 'APPROVED'"),
+        ),
+        Index(
+            "uq_payment_receipts_approved_operation",
+            "verified_payment_date",
+            "verified_reference",
+            unique=True,
+            postgresql_where=text("status = 'APPROVED'"),
+        ),
+        Index("ix_payment_receipts_ad_created", "ad_id", "created_at", "id"),
+        Index("ix_payment_receipts_status_created", "status", "created_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    ad_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ads.id", ondelete="CASCADE"),
+    )
+    advertiser_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("advertisers.id", ondelete="CASCADE"),
+    )
+    ad_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    operation_reference: Mapped[str] = mapped_column(String(64))
+    image: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    status: Mapped[ReceiptStatus] = mapped_column(
+        Enum(ReceiptStatus, native_enum=False, length=8),
+        server_default=ReceiptStatus.PENDING.value,
+    )
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("advertisers.id", ondelete="RESTRICT"),
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rejection_reason: Mapped[str | None] = mapped_column(String(500))
+    verified_reference: Mapped[str | None] = mapped_column(Text)
+    verified_payment_date: Mapped[date | None] = mapped_column(Date())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+    )

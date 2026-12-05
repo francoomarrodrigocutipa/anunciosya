@@ -28,3 +28,4 @@ class Province(Base):
     )
     code: Mapped[str] = mapped_column(String(16))
     name: Mapped[str] = mapped_column(String(120))
+    principal_city: Mapped[str | None] = mapped_column(String(120))

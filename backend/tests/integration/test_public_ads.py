@@ -5,28 +5,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.ads.models import Ad, AdStatus
 from app.ads.repository import AdRepository
-from app.auth.models import AccountRole, Advertiser
 from tests.conftest import SampleRecords
 
 
-async def test_retired_ad_is_absent_from_public_list_and_detail(
+async def test_withdrawn_ad_is_absent_from_public_list_and_detail(
     sample_records: SampleRecords,
     test_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     async with test_session_factory() as session, session.begin():
-        administrator = Advertiser(
-            email="public-regression-admin@example.com",
-            password_hash="controlled-test-hash",
-            role=AccountRole.ADMIN,
-        )
-        session.add(administrator)
-        await session.flush()
         ad = await session.get(Ad, sample_records.public_a_id)
         assert ad is not None
-        ad.status = AdStatus.RETIRED
-        ad.removal_reason = "Retiro de regresión pública."
-        ad.retired_at = datetime.now(UTC)
-        ad.retired_by_administrator_id = administrator.id
+        ad.status = AdStatus.WITHDRAWN
+        ad.withdrawn_at = datetime.now(UTC)
 
     async with test_session_factory() as session:
         repository = AdRepository(session)

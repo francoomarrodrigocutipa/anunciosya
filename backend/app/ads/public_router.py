@@ -28,6 +28,14 @@ DatabaseSession = Annotated[AsyncSession, Depends(get_session)]
 @router.get("", response_model=PublicAdListResponse)
 async def search_ads(
     session: DatabaseSession,
+    q: Annotated[
+        str | None,
+        Query(
+            max_length=120,
+            pattern=r"^[^\x00]*$",
+            description="Palabras en el título o la descripción",
+        ),
+    ] = None,
     department_id: uuid.UUID | None = None,
     province_id: uuid.UUID | None = None,
     category: AdCategory | None = None,
@@ -40,6 +48,7 @@ async def search_ads(
     )
     try:
         result = await service.search(
+            query_text=q,
             department_id=department_id,
             province_id=province_id,
             category=category,

@@ -65,11 +65,11 @@ export function WithdrawAdDialog({
     <div
       aria-labelledby="withdraw-ad-title"
       aria-modal="true"
-      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/55 p-4"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-brand-950/65 p-4 backdrop-blur-sm"
       ref={dialogRef}
       role="alertdialog"
     >
-      <div className="ay-panel w-full max-w-lg p-6 sm:p-7">
+      <div className="ay-panel w-full max-w-lg border-t-4 border-t-red-600 p-6 shadow-xl sm:p-7">
         <h2 className="text-2xl font-bold text-slate-950" id="withdraw-ad-title">
           Retirar publicación
         </h2>

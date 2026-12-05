@@ -5,6 +5,7 @@ import { AuthPageShell } from "../../components/auth/AuthPageShell";
 import { AuthField } from "../../components/forms/AuthField";
 import { ArrowRightIcon } from "../../components/ui/Icons";
 import { getAuthErrorMessage, getFieldError } from "./auth-error";
+import { GoogleAccess } from "./GoogleAccess";
 import { useSession } from "./SessionContext";
 
 export function RegisterPage() {
@@ -14,6 +15,15 @@ export function RegisterPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const passwordLength = Array.from(password).length;
+  const requirements = [
+    {
+      description: "Entre 8 y 128 caracteres",
+      met: passwordLength >= 8 && passwordLength <= 128,
+    },
+    { description: "Al menos una letra", met: /\p{L}/u.test(password) },
+    { description: "Al menos un dígito", met: /\p{Nd}/u.test(password) },
+  ];
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,6 +49,7 @@ export function RegisterPage() {
       title="Crear cuenta de anunciante"
       titleId="register-title"
     >
+      <GoogleAccess action="register" />
       {error !== null && (
         <div
           className="ay-alert-error mt-6"
@@ -59,7 +70,17 @@ export function RegisterPage() {
         />
         <AuthField
           autoComplete="new-password"
-          description="Entre 8 y 128 caracteres, con al menos una letra y un número."
+          canShowPassword
+          description={
+            <ul aria-label="Requisitos de contraseña" aria-live="polite" className="space-y-1">
+              {requirements.map(({ description, met }) => (
+                <li className={met ? "text-emerald-700" : undefined} key={description}>
+                  <span className="font-semibold">{met ? "Cumplido" : "Pendiente"}:</span>{" "}
+                  {description}
+                </li>
+              ))}
+            </ul>
+          }
           error={getFieldError(error, "password")}
           id="password"
           label="Contraseña"

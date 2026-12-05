@@ -17,6 +17,14 @@ const profile = {
   profile_contact_email: "contacto@example.com",
   updated_at: "2026-11-25T12:00:00Z",
 };
+const savedContacts = {
+  profile_name: profile.profile_name,
+  updated_at: profile.updated_at,
+  items: [
+    { id: "phone", phone: profile.profile_phone, email: null },
+    { id: "email", phone: null, email: profile.profile_contact_email },
+  ],
+};
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -27,18 +35,25 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function profileFetch(
   updateResponse = { ...profile, profile_name: "Negocio Actualizado" },
+  googleEnabled = false,
 ) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith("/auth/me")) {
       return jsonResponse(advertiser);
     }
+    if (url.endsWith("/auth/google/status")) {
+      return jsonResponse({ enabled: googleEnabled });
+    }
     if (url.endsWith("/advertiser/profile") && !init?.method) {
       return jsonResponse(profile);
     }
+    if (url.endsWith("/advertiser/profile/contacts") && !init?.method) {
+      return jsonResponse(savedContacts);
+    }
     if (
       url.endsWith("/advertiser/profile") &&
-      init?.method === "PUT"
+      init?.method === "PATCH"
     ) {
       return jsonResponse(updateResponse);
     }
@@ -52,8 +67,8 @@ describe("perfil del anunciante", () => {
     window.history.replaceState({}, "", "/anunciante/perfil");
   });
 
-  it("precarga el perfil propio y muestra el correo de acceso como solo lectura", async () => {
-    vi.stubGlobal("fetch", profileFetch());
+  it("precarga el contacto sin mostrar el correo de acceso en el perfil", async () => {
+    vi.stubGlobal("fetch", profileFetch(undefined, true));
 
     render(<App />);
 
@@ -66,16 +81,16 @@ describe("perfil del anunciante", () => {
     expect(screen.getByLabelText("Nombre personal o comercial")).toHaveValue(
       profile.profile_name,
     );
-    expect(screen.getByLabelText("Teléfono general")).toHaveValue(
-      profile.profile_phone,
-    );
-    expect(screen.getByLabelText("Correo general de contacto")).toHaveValue(
-      profile.profile_contact_email,
-    );
-    expect(screen.getAllByText(profile.login_email)).toHaveLength(2);
+    expect(await screen.findByText(profile.profile_phone)).toBeInTheDocument();
+    expect(screen.getByText(profile.profile_contact_email)).toBeInTheDocument();
+    const profileContent = within(screen.getByRole("main"));
+    expect(profileContent.queryByText(profile.login_email)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("textbox", { name: "Correo de inicio de sesión" }),
+      profileContent.queryByRole("heading", { name: "Identidad de la cuenta" }),
     ).not.toBeInTheDocument();
+    expect(
+      await profileContent.findByRole("button", { name: "Vincular Google" }),
+    ).toBeInTheDocument();
   });
 
   it("guarda campos de perfil, actualiza valores y no envía credenciales", async () => {
@@ -97,14 +112,12 @@ describe("perfil del anunciante", () => {
     const updateCall = fetchMock.mock.calls.find(
       ([input, init]) =>
         String(input).endsWith("/advertiser/profile") &&
-        init?.method === "PUT",
+        init?.method === "PATCH",
     );
     expect(updateCall).toBeDefined();
     const body = JSON.parse(String(updateCall?.[1]?.body));
     expect(body).toEqual({
       profile_name: "Negocio Actualizado",
-      profile_phone: profile.profile_phone,
-      profile_contact_email: profile.profile_contact_email,
       expected_updated_at: profile.updated_at,
     });
     expect(body).not.toHaveProperty("login_email");
@@ -112,7 +125,7 @@ describe("perfil del anunciante", () => {
     expect(body).not.toHaveProperty("id");
   });
 
-  it("valida nombre y contacto antes de enviar", async () => {
+  it("valida el nombre antes de guardar el perfil", async () => {
     const user = userEvent.setup();
     const fetchMock = profileFetch();
     vi.stubGlobal("fetch", fetchMock);
@@ -120,49 +133,48 @@ describe("perfil del anunciante", () => {
     render(<App />);
     const name = await screen.findByLabelText("Nombre personal o comercial");
     await user.clear(name);
-    await user.clear(screen.getByLabelText("Teléfono general"));
-    await user.clear(screen.getByLabelText("Correo general de contacto"));
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
     expect(
       screen.getByText("Indica tu nombre personal o comercial."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Indica un teléfono o correo electrónico."),
-    ).toBeInTheDocument();
-    expect(
-      fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT"),
+      fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH"),
     ).toHaveLength(0);
   });
 
-  it("valida los formatos de teléfono y correo antes de enviar", async () => {
+  it("permite añadir un correo sin pedir que se complete un teléfono", async () => {
     const user = userEvent.setup();
-    const fetchMock = profileFetch();
+    const defaultFetch = profileFetch();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/advertiser/profile/contacts") && init?.method === "POST") {
+        return jsonResponse({
+          ...savedContacts,
+          items: [...savedContacts.items, { id: "extra", phone: null, email: "ventas@example.com" }],
+          contact_id: "extra",
+        });
+      }
+      return defaultFetch(input, init);
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     render(<App />);
-    const phone = await screen.findByLabelText("Teléfono general");
-    const email = screen.getByLabelText("Correo general de contacto");
-    await user.clear(phone);
-    await user.type(phone, "teléfono inválido");
-    await user.clear(email);
-    await user.type(email, "correo-invalido");
-    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await user.click(await screen.findByRole("button", { name: "Agregar contacto" }));
+    expect(screen.getByLabelText("Teléfono")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Guardar contacto" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Indica un teléfono o correo electrónico.");
+    await user.type(screen.getByLabelText("Correo de contacto"), "ventas@example.com");
+    await user.click(screen.getByRole("button", { name: "Guardar contacto" }));
 
-    expect(
-      screen.getByText(
-        "El teléfono solo admite dígitos, espacios, paréntesis, guiones y un prefijo internacional.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Indica un correo electrónico válido."),
-    ).toBeInTheDocument();
-    expect(
-      fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT"),
-    ).toHaveLength(0);
+    expect(await screen.findByText("ventas@example.com")).toBeInTheDocument();
+    const request = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(request?.[1]?.body))).toEqual({
+      phone: null,
+      email: "ventas@example.com",
+    });
   });
 
-  it("conserva entradas y muestra errores de validación del backend", async () => {
+  it("conserva el contacto cuando el backend devuelve un error de validación", async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -173,14 +185,17 @@ describe("perfil del anunciante", () => {
         if (url.endsWith("/advertiser/profile") && !init?.method) {
           return jsonResponse(profile);
         }
-        if (init?.method === "PUT") {
+        if (url.endsWith("/advertiser/profile/contacts") && !init?.method) {
+          return jsonResponse(savedContacts);
+        }
+        if (url.endsWith("/advertiser/profile/contacts") && init?.method === "POST") {
           return jsonResponse(
             {
               error: {
                 code: "validation_error",
-                message: "El perfil contiene datos inválidos.",
+                message: "La solicitud contiene datos inválidos.",
                 fields: {
-                  profile_phone: ["El teléfono debe contener entre 7 y 20 dígitos."],
+                  phone: ["El teléfono debe contener entre 7 y 20 dígitos."],
                 },
               },
             },
@@ -193,18 +208,14 @@ describe("perfil del anunciante", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<App />);
-    const phone = await screen.findByLabelText("Teléfono general");
-    await user.clear(phone);
-    await user.type(phone, "1234567");
-    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
-
+    await user.click(await screen.findByRole("button", { name: "Agregar contacto" }));
+    const phone = screen.getByLabelText("Teléfono");
+    await user.type(phone, "123");
+    await user.click(screen.getByRole("button", { name: "Guardar contacto" }));
     expect(
-      await screen.findByText("El perfil contiene datos inválidos."),
+      await screen.findByText("El teléfono debe contener entre 7 y 20 dígitos."),
     ).toBeInTheDocument();
-    expect(
-      screen.getAllByText("El teléfono debe contener entre 7 y 20 dígitos."),
-    ).toHaveLength(1);
-    expect(phone).toHaveValue("1234567");
+    expect(phone).toHaveValue("123");
     expect(
       screen.queryByText("Tu perfil se actualizó correctamente."),
     ).not.toBeInTheDocument();
@@ -229,7 +240,10 @@ describe("perfil del anunciante", () => {
           reads += 1;
           return jsonResponse(reads === 1 ? profile : latest);
         }
-        if (init?.method === "PUT") {
+        if (url.endsWith("/advertiser/profile/contacts")) {
+          return jsonResponse(savedContacts);
+        }
+        if (init?.method === "PATCH") {
           return jsonResponse(
             {
               error: {
@@ -269,7 +283,10 @@ describe("perfil del anunciante", () => {
         if (url.endsWith("/advertiser/profile") && !init?.method) {
           return jsonResponse(profile);
         }
-        if (init?.method === "PUT") {
+        if (url.endsWith("/advertiser/profile/contacts")) {
+          return jsonResponse(savedContacts);
+        }
+        if (init?.method === "PATCH") {
           updateAttempts += 1;
           if (updateAttempts === 1) {
             return jsonResponse(
@@ -328,7 +345,7 @@ describe("perfil del anunciante", () => {
       await screen.findByRole("heading", { name: "Panel del anunciante" }),
     ).toBeInTheDocument();
     expect(
-      fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT"),
+      fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH"),
     ).toHaveLength(0);
   });
 

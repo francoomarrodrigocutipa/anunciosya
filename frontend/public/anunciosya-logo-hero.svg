@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 540" role="img">
+  <title>AnunciosYa</title>
+  <defs>
+    <linearGradient id="pin" x1="90" y1="55" x2="355" y2="445" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2aab86"/>
+      <stop offset="1" stop-color="#09624e"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="420" y1="145" x2="570" y2="420" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#a9e3ce"/>
+      <stop offset="1" stop-color="#41bb98"/>
+    </linearGradient>
+    <linearGradient id="ground-lime" x1="40" y1="430" x2="310" y2="515" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#def28d"/>
+      <stop offset="1" stop-color="#afd566"/>
+    </linearGradient>
+    <linearGradient id="ground-mint" x1="330" y1="415" x2="590" y2="520" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#76d3b5"/>
+      <stop offset="1" stop-color="#229777"/>
+    </linearGradient>
+  </defs>
+
+  <path d="M154 393 24 485c-18 13-9 42 14 42h231l50-63-128-72a35 35 0 0 0-37 1Z" fill="url(#ground-lime)"/>
+  <path d="m374 390-94 128h278c24 0 34-31 14-44l-152-92a35 35 0 0 0-46 8Z" fill="url(#ground-mint)"/>
+
+  <g transform="rotate(2 493 278)">
+    <rect x="365" y="134" width="246" height="290" rx="36" fill="#eaf7f2" stroke="url(#paper)" stroke-width="18"/>
+    <g stroke="#09624e" stroke-linecap="round">
+      <path d="M405 174h150" stroke-width="14"/>
+      <path d="M484 226h83M484 250h55M484 299h83M484 324h54M484 374h83M484 399h63" stroke-width="12"/>
+    </g>
+    <rect x="405" y="208" width="55" height="55" rx="8" fill="#def28d"/>
+    <rect x="405" y="282" width="55" height="55" rx="8" fill="#76d3b5"/>
+    <rect x="405" y="356" width="55" height="55" rx="8" fill="#41bb98"/>
+  </g>
+
+  <path d="M225 12C112 12 35 91 35 197c0 132 190 294 190 294s190-162 190-294C415 91 338 12 225 12Z" fill="url(#pin)" stroke="#d3f0e5" stroke-width="12" stroke-linejoin="round"/>
+  <circle cx="225" cy="194" r="131" fill="#eaf7f2"/>
+
+  <g fill="#0b4e40">
+    <path d="M136 185c-23 3-38 20-35 41 3 20 21 33 44 30l12-2 10 43c2 9 11 14 20 12l16-4c9-2 14-11 12-20l-10-40 75 28c10 4 20-5 19-15l-15-124c-1-11-13-16-22-10l-66 49-60 12Z"/>
+    <path d="M329 130 354 105c7-7 18-7 25 0s7 18 0 25l-25 25c-7 7-18 7-25 0s-7-18 0-25ZM346 183l34-5c10-2 19 5 20 15 2 10-5 19-15 20l-34 5c-10 2-19-5-20-15-2-10 5-19 15-20ZM340 237c5-9 16-12 25-7l30 17c9 5 12 16 7 25s-16 12-25 7l-30-17c-9-5-12-16-7-25Z"/>
+  </g>
+</svg>

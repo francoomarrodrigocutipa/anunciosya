@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
-import { SearchIcon } from "../../components/ui/Icons";
+import { LocationIcon, SearchIcon } from "../../components/ui/Icons";
 import { LoadingState } from "../../components/ui/LoadingState";
-import { LogoMark } from "../../components/ui/LogoMark";
 import { AD_CATEGORIES } from "../ads/categories";
 import { AdFilters } from "./AdFilters";
 import { AdResultsList } from "./AdResultsList";
 import { publicAdsApi } from "./api";
+import { LocalMarketArt } from "./LocalMarketArt";
 import { Pagination } from "./Pagination";
 import { SearchEmptyState } from "./SearchEmptyState";
 import type {
@@ -34,6 +34,7 @@ export function SearchPage() {
   const query = searchParams.toString();
   const filters = useMemo<SearchFilters>(
     () => ({
+      q: searchParams.get("q")?.trim() ?? "",
       department_id: searchParams.get("department_id") ?? "",
       province_id: searchParams.get("province_id") ?? "",
       category: parseCategory(searchParams.get("category")),
@@ -74,6 +75,9 @@ export function SearchPage() {
 
   function applyFilters(nextFilters: SearchFilters) {
     const next = new URLSearchParams();
+    if (nextFilters.q) {
+      next.set("q", nextFilters.q);
+    }
     if (nextFilters.department_id) {
       next.set("department_id", nextFilters.department_id);
     }
@@ -97,42 +101,34 @@ export function SearchPage() {
   }
 
   const hasFilters = Boolean(
-    filters.department_id || filters.province_id || filters.category,
+    filters.q || filters.department_id || filters.province_id || filters.category,
   );
 
   return (
     <section aria-labelledby="public-ads-title" className="min-w-0">
-      <div className="relative overflow-hidden rounded-3xl bg-slate-950 px-6 py-9 text-white shadow-xl shadow-slate-950/10 sm:px-10 sm:py-12 lg:px-14">
-        <div
-          aria-hidden="true"
-          className="absolute -top-24 -right-20 size-64 rounded-full bg-brand-500/20 blur-3xl"
-        />
-        <div className="relative grid items-center gap-7 md:grid-cols-[minmax(0,1fr)_15rem] lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="max-w-3xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold tracking-[0.12em] text-brand-200 uppercase">
+      <div className="ay-map-surface overflow-hidden rounded-3xl px-6 pt-7 pb-11 text-white sm:px-10 sm:pt-8 sm:pb-13 lg:px-14">
+        <div className="grid items-center gap-6 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          <div className="max-w-xl">
+            <p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-brand-950 px-3 py-1.5 text-xs font-bold text-citrus">
+              <LocationIcon className="size-4" />
               Acceso público y gratuito
-            </span>
+            </p>
             <h1
-              className="mt-5 text-4xl leading-tight font-bold tracking-[-0.045em] text-white sm:text-5xl"
+              className="mt-4 text-4xl leading-[1.02] font-extrabold tracking-[-0.058em] text-white sm:text-5xl lg:text-6xl"
               id="public-ads-title"
             >
               Explorar anuncios
             </h1>
-            <p className="mt-5 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg">
-              Encuentra empleo, inmuebles, vehículos, artículos y servicios cerca
-              de ti, sin crear una cuenta.
+            <p className="mt-4 max-w-md text-base leading-relaxed text-brand-100 sm:text-lg">
+              Encuentra empleo, inmuebles, artículos y servicios en tu región. Puedes buscar
+              y contactar sin crear una cuenta.
             </p>
           </div>
-          <div className="hidden justify-center md:flex">
-            <LogoMark
-              aria-hidden="true"
-              className="w-full max-w-72 drop-shadow-2xl"
-            />
-          </div>
+          <LocalMarketArt />
         </div>
       </div>
 
-      <div className="relative z-10 mx-auto -mt-4 max-w-6xl sm:-mt-6">
+      <div className="relative z-10 mx-2 -mt-6 sm:mx-5 lg:mx-8">
         <AdFilters filters={filters} onApply={applyFilters} />
       </div>
 
@@ -151,15 +147,15 @@ export function SearchPage() {
         )}
         {!isLoading && !error && result?.items.length ? (
           <>
-            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-brand-950/12 pb-4">
               <div>
-                <p className="ay-eyebrow">Resultados disponibles</p>
-                <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-950">
-                  Oportunidades para ti
+                <p className="ay-eyebrow">Catálogo público</p>
+                <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-ink-950">
+                  Resultados de búsqueda
                 </h2>
               </div>
               <p
-                className="rounded-full bg-white px-3 py-1.5 text-sm font-bold text-slate-600 shadow-sm ring-1 ring-slate-200"
+                className="rounded-full bg-brand-100 px-3 py-1.5 text-sm font-bold text-brand-900"
                 role="status"
               >
                 {result.total_items}{" "}
@@ -181,6 +177,7 @@ export function SearchPage() {
             hasFilters={hasFilters}
             onClear={() =>
               applyFilters({
+                q: "",
                 department_id: "",
                 province_id: "",
                 category: "",
